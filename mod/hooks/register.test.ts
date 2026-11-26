@@ -1,87 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import type { On } from 'claude-code'
 
-const ROOT = '/progetto'
-
-const VALID = `version: 1
-project:
-  name: Prova
-  vision: Un progetto di prova.
-nodes:
-  - id: CORE
-    type: epic
-    title: Nucleo
-    priority: must
-    children:
-      - id: CORE.LOGIN
-        type: requirement
-        title: Accesso
-        priority: must
-        acceptance:
-          - L'utente entra con email e password.
-`
-
-const BROKEN = `version: 1
-project:
-  name: Prova
-nodes:
-  - id: CORE
-    type: requirement
-    title: Nucleo
-    priority: must
-    acceptance: [Funziona.]
-    depends_on: [INESISTENTE]
-`
-
-const PLAN_REMINDER = 'Plan mode is active.'
-
-/** Il motore passa percorsi assoluti nativi (su Windows `C:\progetto\...`): qui tornano in forma `/progetto/...`. */
-const key = (path: string) => path.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')
-
-/** Sotto la mod, al posto del motore: un file system in memoria, la radice e la riga di stato. */
-function engine(on: On, files: Record<string, string>, { failWrites = false, dirs = [] as string[] } = {}) {
-  const statuses: (string | undefined)[] = []
-  on('session.root', () => ({ value: ROOT }))
-  on('fs.exists', (_, e) => ({ value: key(e.path) in files || dirs.includes(key(e.path)) }))
-  on('fs.read', (_, e) => {
-    const text = files[key(e.path)]
-    if (text === undefined) throw new Error(`ENOENT ${e.path}`)
-    return { value: text }
-  })
-  on('fs.write', (_, e) => {
-    if (failWrites) throw new Error('EACCES')
-    files[key(e.path)] = e.text
-    return { value: undefined }
-  })
-  on('fs.stat', (_, e) => ({
-    value: { kind: dirs.includes(key(e.path)) ? 'dir' : 'file', size: files[key(e.path)]?.length ?? 0, mtimeMs: 1, isLink: false },
-  }))
-  on('ui.status', (_, e) => {
-    statuses.push(e.text)
-    return { value: undefined }
-  })
-  on('command.register', () => ({ value: { command: 'blueprint' } }))
-  on('clock.every', () => ({ value: undefined }))
-  on('prompt.attachment', (_, e) => ({ text: e.text }))
-  return { files, statuses }
-}
-
-/** `/blueprint <args>` digitato dalla persona nel terminale. */
-const typed = (args: string) =>
-  ({
-    command: 'blueprint',
-    args,
-    origin: { kind: 'composer' },
-    presentation: { isFullscreen: false, columns: 100 },
-  }) as const
-
-const planMode = (reminder: 'full' | 'sparse') =>
-  ({
-    type: 'plan_mode',
-    text: PLAN_REMINDER,
-    origin: { kind: 'engine' },
-    detail: { reminder, planFilePath: '/piani/piano.md', hasPlan: false },
-  }) as const
+import { BROKEN, PLAN_REMINDER, ROOT, VALID, engine, planMode, typed } from './test-support'
 
 test('/blueprint build scrive il Markdown e aggiorna la riga di stato', async ($, on) => {
   const { files, statuses } = engine(on, { [`${ROOT}/blueprint.yaml`]: VALID })
@@ -207,14 +126,16 @@ test('un output uguale al sorgente non lo sovrascrive', { options: { output: 'bl
   expect(files[`${ROOT}/.blueprint/requirements.md`]).toContain('CORE.LOGIN')
 })
 
-test('un errore di scrittura lascia intatto il promemoria della Plan Mode e l avvio', async ($, on) => {
-  engine(on, { [`${ROOT}/blueprint.yaml`]: VALID }, { failWrites: true })
+test('se il Markdown non si può scrivere la Plan Mode riceve comunque il blueprint', async ($, on) => {
+  const { files } = engine(on, { [`${ROOT}/blueprint.yaml`]: VALID }, { failWrites: true })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
 
   await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
   const result = await $.prompt.attachment(planMode('full'))
 
-  expect(result.text).toBe(PLAN_REMINDER)
+  expect(result.text?.startsWith(PLAN_REMINDER)).toBe(true)
+  expect(result.text).toContain('CORE.LOGIN')
+  expect(files[`${ROOT}/.blueprint/requirements.md`]).toBe(undefined)
 })
 
 test('dopo /blueprint inject il primo promemoria completo riceve solo il richiamo', async ($, on) => {

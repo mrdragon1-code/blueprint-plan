@@ -1,43 +1,38 @@
-import type { EngineInterface, Register, Timer } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
-import { build, injectionText, readSettings, report, sourceStamp, statusLine, strings, type Settings } from './blueprint'
+import { injectionText, readSettings, report, strings, type Settings } from './blueprint'
+import { openPanel, registerPanel } from './panel'
+import { panelText } from './panel-text'
+import type { SyncState } from './state'
+import { refresh, refreshExclusive, tryStamp } from './sync'
 
 const COMMAND = 'blueprint'
 const POLL_MS = 2000
 /** Dopo errori consecutivi il polling salta sempre più giri, fino a questo massimo (circa un minuto). */
 const MAX_SKIPPED_TICKS = 30
 
-/** Compila il blueprint, aggiorna il Markdown e la riga di stato. */
-async function refresh($: EngineInterface, settings: Settings) {
-  const outcome = await build($, settings)
-  $.ui.status(statusLine(outcome, settings.lang))
-  return outcome
-}
-
-/** Firma del sorgente, o `undefined` se non si riesce a leggerla (il prossimo giro ritenta). */
-async function tryStamp($: EngineInterface, settings: Settings): Promise<string | undefined> {
-  try {
-    return await sourceStamp($, settings)
-  } catch {
-    return undefined
-  }
-}
-
 /** Il comando `/blueprint <azione>`. */
-async function runCommand($: EngineInterface, settings: Settings, action: string, onInjected: (hash: string) => void) {
+async function runCommand(
+  $: EngineInterface,
+  settings: Settings,
+  sync: SyncState,
+  action: string,
+  onInjected: (hash: string) => void,
+) {
   const s = strings(settings.lang)
+  const busy = { text: s.busy }
   switch (action) {
     case 'build': {
-      const outcome = await refresh($, settings)
-      return { text: report(outcome, settings, { built: true }) }
+      const outcome = await refreshExclusive($, settings, sync)
+      return outcome ? { text: report(outcome, settings, { built: true }) } : busy
     }
     case 'check': {
-      const outcome = await build($, settings, { write: false })
-      $.ui.status(statusLine(outcome, settings.lang))
-      return { text: report(outcome, settings, { built: false }) }
+      const outcome = await refreshExclusive($, settings, sync, { write: false })
+      return outcome ? { text: report(outcome, settings, { built: false }) } : busy
     }
     case 'inject': {
-      const outcome = await refresh($, settings)
+      const outcome = await refreshExclusive($, settings, sync)
+      if (!outcome) return busy
       const text = report(outcome, settings, { built: true })
       if (outcome.kind === 'missing') return { text }
       if (!outcome.ok) return { text: `${text}\n${s.notInjected}` }
@@ -46,76 +41,83 @@ async function runCommand($: EngineInterface, settings: Settings, action: string
       onInjected(outcome.sourceHash)
       return { text: `${text}\n${s.injected}`, context: [context] }
     }
+    case 'open': {
+      // Il pannello si apre comunque: se una build è in corso, sarà lei ad aggiornarlo.
+      // Se il Markdown non si può scrivere il pannello serve lo stesso: basta compilare.
+      await refreshExclusive($, settings, sync).catch(() => refresh($, settings, { write: false }))
+      await openPanel($, settings)
+      return { text: panelText(settings.lang).opened }
+    }
     default:
       return { text: s.usage }
   }
 }
 
+/** Un giro del polling: ricompila se il blueprint è cambiato su disco. */
+async function pollOnce($: EngineInterface, settings: Settings, sync: SyncState, generation: number) {
+  const seen = await tryStamp($, settings)
+  if (generation !== sync.generation || seen === undefined || seen === sync.lastStamp) return
+  try {
+    await refresh($, settings)
+  } catch {
+    // Errore persistente (per esempio scrittura negata): ritenta sempre più di rado.
+    sync.failures += 1
+    sync.ticksToSkip = Math.min(2 ** sync.failures, MAX_SKIPPED_TICKS)
+    return
+  }
+  if (generation !== sync.generation) return
+  sync.failures = 0
+  // Solo dopo una build riuscita: se fallisce, un giro successivo ritenta.
+  sync.lastStamp = seen
+}
+
 export const register: Register = (on, options) => {
   const settings = readSettings(options)
   // Stato della mod: riparte da capo a ogni ricarica, che ferma anche i timer.
-  let lastStamp: string | undefined
-  let timer: Timer | undefined
-  /** Cresce a ogni avvio di sessione: un giro di polling partito prima non tocca più lo stato. */
-  let generation = 0
-  let isBusy = false
-  let failures = 0
-  let ticksToSkip = 0
+  const sync: SyncState = { isBusy: false, generation: 0, failures: 0, ticksToSkip: 0 }
+  let timer: { cancel: () => void } | undefined
   /** Hash del blueprint appena dato al modello con `/blueprint inject`, per non ripeterlo intero. */
   let injectedHash: string | undefined
+
+  registerPanel(on, settings, sync)
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     await $.command.register({
       name: COMMAND,
       description: 'Blueprint Plan: compila blueprint.yaml e lo dà alla Plan Mode',
-      argumentHint: 'build | inject | check',
+      argumentHint: 'build | inject | check | open',
     })
 
-    generation += 1
-    const current = generation
+    sync.generation += 1
+    const generation = sync.generation
     timer?.cancel()
-    lastStamp = undefined
-    failures = 0
-    ticksToSkip = 0
+    sync.lastStamp = undefined
+    sync.failures = 0
+    sync.ticksToSkip = 0
     injectedHash = undefined
 
     // Primo build subito, per la riga di stato; un errore qui non deve bloccare l'avvio.
     const stamp = await tryStamp($, settings)
     try {
-      await refresh($, settings)
-      lastStamp = stamp
+      // Se un giro del polling di prima è ancora in corso, la build la rifà il polling.
+      if (await refreshExclusive($, settings, sync)) sync.lastStamp = stamp
     } catch {
       // Ritenta il polling.
     }
 
     // Ricompila quando il blueprint cambia su disco. Un solo timer anche dopo resume o clear.
     timer = $.clock.every(POLL_MS, () => {
-      if (isBusy) return
-      if (ticksToSkip > 0) {
-        ticksToSkip -= 1
+      if (sync.isBusy) return
+      if (sync.ticksToSkip > 0) {
+        sync.ticksToSkip -= 1
         return
       }
-      isBusy = true
-      void (async () => {
-        const seen = await tryStamp($, settings)
-        if (current !== generation || seen === undefined || seen === lastStamp) return
-        try {
-          await refresh($, settings)
-        } catch {
-          // Errore persistente (per esempio scrittura negata): ritenta sempre più di rado.
-          failures += 1
-          ticksToSkip = Math.min(2 ** failures, MAX_SKIPPED_TICKS)
-          return
-        }
-        if (current !== generation) return
-        failures = 0
-        // Solo dopo una build riuscita: se fallisce, un giro successivo ritenta.
-        lastStamp = seen
-      })()
+      sync.isBusy = true
+      void pollOnce($, settings, sync, generation)
         .catch(() => undefined)
         .finally(() => {
-          isBusy = false
+          sync.isBusy = false
         })
     })
 
@@ -128,7 +130,10 @@ export const register: Register = (on, options) => {
     if (!settings.autoInject || e.type !== 'plan_mode' || result.text === null) return result
 
     try {
-      const outcome = await refresh($, settings)
+      // Mentre il pannello o il polling scrivono, o se il Markdown non si può scrivere, si compila soltanto:
+      // il modello riceve comunque il blueprint.
+      const outcome =
+        (await refreshExclusive($, settings, sync).catch(() => undefined)) ?? (await refresh($, settings, { write: false }))
       // Appena dato con `/blueprint inject` e non cambiato: basta il richiamo breve, una volta.
       const justInjected = outcome.kind === 'compiled' && outcome.sourceHash === injectedHash
       injectedHash = undefined
@@ -148,7 +153,7 @@ export const register: Register = (on, options) => {
   on('command.run', { command: COMMAND }, async ($, e) => {
     const action = (e.args.trim().split(/\s+/)[0] || 'build').toLowerCase()
     try {
-      return await runCommand($, settings, action, hash => {
+      return await runCommand($, settings, sync, action, hash => {
         injectedHash = hash
       })
     } catch (err) {

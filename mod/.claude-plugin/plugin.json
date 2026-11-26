@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Requisiti gerarchici con priorità in blueprint.yaml, compilati in Markdown e iniettati nella Plan Mode di Claude Code.",
   "license": "MIT",
+  "types": "./types/index.d.ts",
   "userConfig": {
     "source": {
       "type": "string",

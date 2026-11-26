@@ -96,6 +96,8 @@ export type BuildOutcome =
       outputPath: string
       /** Hash del sorgente, per riconoscere un blueprint già dato al modello. */
       sourceHash: string
+      /** L'albero letto dal file; manca se il file ha errori di struttura. */
+      blueprint?: Blueprint
       markdown?: string
       diagnostics: Diagnostic[]
       counts: Counts
@@ -156,6 +158,7 @@ export async function build($: EngineInterface, settings: Settings, { write = tr
     sourcePath,
     outputPath,
     sourceHash: result.sourceHash,
+    ...(result.blueprint !== undefined ? { blueprint: result.blueprint } : {}),
     ...(result.markdown !== undefined ? { markdown: result.markdown } : {}),
     diagnostics: result.diagnostics,
     counts: count(result.blueprint, result.diagnostics),
@@ -179,9 +182,10 @@ const STRINGS = {
     injected: 'Blueprint aggiunto al contesto della conversazione. Per pianificare con il blueprint entra in Plan Mode (Shift+Tab).',
     notInjected: 'Blueprint non iniettato: correggi prima gli errori.',
     usage:
-      'Uso: /blueprint build | inject | check\n  build   compila il blueprint e aggiorna il Markdown\n  inject  compila e aggiunge il blueprint al contesto della conversazione\n  check   controlla il blueprint senza scrivere file',
+      'Uso: /blueprint build | inject | check | open\n  build   compila il blueprint e aggiorna il Markdown\n  inject  compila e aggiunge il blueprint al contesto della conversazione\n  check   controlla il blueprint senza scrivere file\n  open    apre il pannello per modificare il blueprint',
     noIssues: 'Nessun errore né avviso.',
     failed: (reason: string) => `Blueprint Plan non è riuscito a leggere o scrivere i file: ${reason}`,
+    busy: "Un'altra build o modifica del blueprint è in corso: riprova tra un attimo.",
     badOption: (key: string, value: string, fallback: string) =>
       `Opzione ${key} non valida (${value}): uso ${fallback}.`,
     badOutput: (value: string, fallback: string) =>
@@ -204,9 +208,10 @@ const STRINGS = {
     injected: 'Blueprint added to the conversation context. To plan with it, enter Plan Mode (Shift+Tab).',
     notInjected: 'Blueprint not injected: fix the errors first.',
     usage:
-      'Usage: /blueprint build | inject | check\n  build   compile the blueprint and update the Markdown\n  inject  compile and add the blueprint to the conversation context\n  check   check the blueprint without writing files',
+      'Usage: /blueprint build | inject | check | open\n  build   compile the blueprint and update the Markdown\n  inject  compile and add the blueprint to the conversation context\n  check   check the blueprint without writing files\n  open    open the panel to edit the blueprint',
     noIssues: 'No errors or warnings.',
     failed: (reason: string) => `Blueprint Plan could not read or write its files: ${reason}`,
+    busy: 'Another blueprint build or change is in progress: try again in a moment.',
     badOption: (key: string, value: string, fallback: string) => `Invalid ${key} option (${value}): using ${fallback}.`,
     badOutput: (value: string, fallback: string) =>
       `Invalid output option (${value}): it must be a path inside the project, other than the source. Using ${fallback}.`,

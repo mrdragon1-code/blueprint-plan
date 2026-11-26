@@ -4,6 +4,7 @@ export * from './schema.ts';
 export { parse, type ParseResult, type SourcePosition } from './parse.ts';
 export { validate, dependencyOrder, type DependencyOrder } from './validate.ts';
 export { render, hashSource, extractSourceHash, HASH_MARKER, type RenderOptions } from './render.ts';
+export { edit, suggestId, type EditChanges, type EditError, type EditErrorCode, type EditOp, type EditResult, type MoveDirection, type NewNode, type NodePatch, } from './edit.ts';
 export interface CompileResult {
     /** Vero se non ci sono errori (gli avvisi sono ammessi). */
     ok: boolean;

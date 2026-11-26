@@ -4648,10 +4648,10 @@ visit2.SKIP = SKIP2;
 visit2.REMOVE = REMOVE2;
 visit2.itemAtPath = (cst, path) => {
   let item = cst;
-  for (const [field, index] of path) {
+  for (const [field, index2] of path) {
     const tok = item?.[field];
     if (tok && "items" in tok) {
-      item = tok.items[index];
+      item = tok.items[index2];
     } else
       return void 0;
   }
@@ -6347,8 +6347,8 @@ function parse2(source) {
       report("invalid-value", `${formatPath([...path, key])} deve essere un testo.`, [...path, key]);
       return void 0;
     }
-    const trimmed = value.trim();
-    return trimmed === "" ? void 0 : trimmed;
+    const trimmed2 = value.trim();
+    return trimmed2 === "" ? void 0 : trimmed2;
   };
   const requiredLine = (obj, key, path) => {
     if (obj[key] === void 0 || obj[key] === null) {
@@ -6510,27 +6510,27 @@ function indexNodes(blueprint) {
 }
 function findCycles(graph) {
   let counter = 0;
-  const index = /* @__PURE__ */ new Map();
+  const index2 = /* @__PURE__ */ new Map();
   const low = /* @__PURE__ */ new Map();
   const onStack = /* @__PURE__ */ new Set();
   const stack = [];
   const cycles = [];
   const deps = (id) => graph.get(id) ?? [];
   const strongConnect = (id) => {
-    index.set(id, counter);
+    index2.set(id, counter);
     low.set(id, counter);
     counter++;
     stack.push(id);
     onStack.add(id);
     for (const dep of deps(id)) {
-      if (!index.has(dep)) {
+      if (!index2.has(dep)) {
         strongConnect(dep);
         low.set(id, Math.min(low.get(id), low.get(dep)));
       } else if (onStack.has(dep)) {
-        low.set(id, Math.min(low.get(id), index.get(dep)));
+        low.set(id, Math.min(low.get(id), index2.get(dep)));
       }
     }
-    if (low.get(id) === index.get(id)) {
+    if (low.get(id) === index2.get(id)) {
       const component = [];
       let member;
       do {
@@ -6541,7 +6541,7 @@ function findCycles(graph) {
       if (component.length > 1 || deps(id).includes(id)) cycles.push(component);
     }
   };
-  for (const id of graph.keys()) if (!index.has(id)) strongConnect(id);
+  for (const id of graph.keys()) if (!index2.has(id)) strongConnect(id);
   return cycles;
 }
 function cyclePath(component, { byId, deps }) {
@@ -6568,8 +6568,8 @@ function cyclePath(component, { byId, deps }) {
 }
 function validate(blueprint) {
   const diagnostics = [];
-  const index = indexNodes(blueprint);
-  const { byId, all } = index;
+  const index2 = indexNodes(blueprint);
+  const { byId, all } = index2;
   const seen = /* @__PURE__ */ new Map();
   for (const { node, path } of all) {
     const first = seen.get(node.id);
@@ -6598,8 +6598,8 @@ function validate(blueprint) {
       }
     });
   }
-  for (const component of findCycles(index.deps)) {
-    const cycle = cyclePath(component, index);
+  for (const component of findCycles(index2.deps)) {
+    const cycle = cyclePath(component, index2);
     const start = byId.get(cycle[0]);
     diagnostics.push({
       severity: "error",
@@ -6849,7 +6849,7 @@ function render(blueprint, options = {}) {
   section(t.matrix);
   const matrixNodes = all.map(({ node }) => node).filter(inMatrix);
   for (const priority of PRIORITIES) {
-    const items = matrixNodes.map((node, index) => ({ node, index })).filter(({ node }) => node.priority === priority).sort((a, b) => (a.node.rank ?? Infinity) - (b.node.rank ?? Infinity) || a.index - b.index).map(({ node }) => node);
+    const items = matrixNodes.map((node, index2) => ({ node, index: index2 })).filter(({ node }) => node.priority === priority).sort((a, b) => (a.node.rank ?? Infinity) - (b.node.rank ?? Infinity) || a.index - b.index).map(({ node }) => node);
     blank();
     out.push(`### ${t.priorities[priority]} (${items.length})`, "");
     out.push(...items.length > 0 ? items.map((node) => `- ${entry(node)}`) : [t.none]);
@@ -7033,6 +7033,290 @@ function hashSource(source) {
   return sha256Hex(source.replace(/\r\n?/g, "\n"));
 }
 
+// packages/core/src/edit.ts
+var fail = (source, code2, subject) => ({
+  ok: false,
+  source,
+  error: subject === void 0 ? { code: code2 } : { code: code2, subject }
+});
+var idOf = (map2) => {
+  const value = map2.get("id");
+  return typeof value === "string" ? value : void 0;
+};
+function index(doc) {
+  const found = /* @__PURE__ */ new Map();
+  const visit3 = (seq2, parent) => {
+    if (!isSeq(seq2)) return;
+    for (const item of seq2.items) {
+      if (!isMap(item)) continue;
+      const here = parent ? { map: item, seq: seq2, parent } : { map: item, seq: seq2 };
+      const id = idOf(item);
+      if (id !== void 0) found.set(id, [...found.get(id) ?? [], here]);
+      visit3(item.get("children", true), here);
+    }
+  };
+  visit3(doc.get("nodes", true), void 0);
+  return found;
+}
+var subtreeIds = (map2) => {
+  const ids = [];
+  const visit3 = (m) => {
+    const id = idOf(m);
+    if (id !== void 0) ids.push(id);
+    const children = m.get("children", true);
+    if (isSeq(children)) {
+      for (const child of children.items) if (isMap(child)) visit3(child);
+    }
+  };
+  visit3(map2);
+  return ids;
+};
+function nodeMaps(doc) {
+  const maps = [];
+  const visit3 = (seq2) => {
+    if (!isSeq(seq2)) return;
+    for (const item of seq2.items) {
+      if (!isMap(item)) continue;
+      maps.push(item);
+      visit3(item.get("children", true));
+    }
+  };
+  visit3(doc.get("nodes", true));
+  return maps;
+}
+function rewriteDependencies(doc, change) {
+  let touched = 0;
+  for (const map2 of nodeMaps(doc)) {
+    const deps = map2.get("depends_on", true);
+    if (isScalar(deps)) {
+      if (typeof deps.value !== "string") continue;
+      const next = change(deps.value);
+      if (next === deps.value) continue;
+      touched += 1;
+      if (next === null) map2.delete("depends_on");
+      else deps.value = next;
+      continue;
+    }
+    if (!isSeq(deps)) continue;
+    const before = deps.items.length;
+    const kept = deps.items.filter((item) => {
+      if (!isScalar(item) || typeof item.value !== "string") return true;
+      const next = change(item.value);
+      if (next === null) return false;
+      if (next !== item.value) {
+        item.value = next;
+        touched += 1;
+      }
+      return true;
+    });
+    if (kept.length === before) continue;
+    touched += before - kept.length;
+    deps.items = kept;
+    if (kept.length === 0) map2.delete("depends_on");
+  }
+  return touched;
+}
+function childrenOf(doc, map2) {
+  const existing = map2.get("children", true);
+  if (isSeq(existing)) {
+    if (existing.items.length === 0) existing.flow = false;
+    return existing;
+  }
+  const seq2 = new YAMLSeq(doc.schema);
+  map2.set("children", seq2);
+  return seq2;
+}
+function rootNodes(doc) {
+  const existing = doc.get("nodes", true);
+  if (isSeq(existing)) {
+    if (existing.items.length === 0) existing.flow = false;
+    return existing;
+  }
+  const seq2 = new YAMLSeq(doc.schema);
+  doc.set("nodes", seq2);
+  return seq2;
+}
+function dropEmptyChildren(owner) {
+  if (!owner) return;
+  const children = owner.map.get("children", true);
+  if (isSeq(children) && children.items.length === 0) owner.map.delete("children");
+}
+var trimmed = (value) => value.trim();
+var cleanList = (values) => values.map(trimmed).filter((v) => v !== "");
+function checkPatch(patch, ids, self) {
+  if (patch.type !== void 0 && !NODE_TYPES.includes(patch.type)) return { code: "invalid-value", subject: "type" };
+  if (patch.title !== void 0 && trimmed(patch.title) === "") return { code: "invalid-value", subject: "title" };
+  if (patch.priority != null && !PRIORITIES.includes(patch.priority)) return { code: "invalid-value", subject: "priority" };
+  if (patch.status != null && !STATUSES.includes(patch.status)) return { code: "invalid-value", subject: "status" };
+  if (patch.rank != null && !(Number.isInteger(patch.rank) && patch.rank >= 1)) return { code: "invalid-value", subject: "rank" };
+  for (const dep of patch.depends_on ?? []) {
+    const id = trimmed(dep);
+    if (id === "") continue;
+    if (id === self || !ids.has(id)) return { code: "unknown-dependency", subject: id };
+  }
+  return void 0;
+}
+function applyPatch(doc, map2, patch) {
+  const setScalar = (key, value) => {
+    const node = map2.get(key, true);
+    if (isScalar(node)) node.value = value;
+    else map2.set(key, value);
+  };
+  const setList = (key, values, flow) => {
+    if (values.length === 0) {
+      map2.delete(key);
+      return;
+    }
+    const seq2 = doc.createNode(values);
+    const existing = map2.get(key, true);
+    seq2.flow = isSeq(existing) ? Boolean(existing.flow) : flow;
+    map2.set(key, seq2);
+  };
+  if (patch.type !== void 0) setScalar("type", patch.type);
+  if (patch.title !== void 0) setScalar("title", trimmed(patch.title));
+  for (const key of ["priority", "status"]) {
+    const value = patch[key];
+    if (value === null) map2.delete(key);
+    else if (value !== void 0) setScalar(key, value);
+  }
+  if (patch.rank === null) map2.delete("rank");
+  else if (patch.rank !== void 0) setScalar("rank", patch.rank);
+  if (patch.description !== void 0) {
+    const text = patch.description === null ? "" : patch.description.trim();
+    if (text === "") map2.delete("description");
+    else setScalar("description", text);
+  }
+  if (patch.acceptance !== void 0) setList("acceptance", cleanList(patch.acceptance ?? []), false);
+  if (patch.depends_on !== void 0) setList("depends_on", cleanList(patch.depends_on ?? []), true);
+}
+function slug(title) {
+  const words = title.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().split(/[^A-Z0-9]+/).filter((w) => w !== "");
+  const base = words.slice(0, 3).join("_") || "NODE";
+  return /^[A-Z]/.test(base) ? base : `N${base}`;
+}
+function suggestId(source, title, parentId) {
+  const doc = parseDocument(source.replace(/\r\n/g, "\n"));
+  const taken = new Set(index(doc).keys());
+  const base = parentId ? `${parentId}.${slug(title)}` : slug(title);
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+function edit(source, op) {
+  const crlf = source.includes("\r\n");
+  const doc = parseDocument(crlf ? source.replace(/\r\n/g, "\n") : source);
+  if (doc.errors.length > 0 || doc.contents !== null && !isMap(doc.contents)) return fail(source, "unparseable");
+  const found = index(doc);
+  const ids = new Set(found.keys());
+  const locate = (id) => {
+    const locs = found.get(id);
+    if (!locs) return { code: "not-found", subject: id };
+    if (locs.length > 1) return { code: "ambiguous-id", subject: id };
+    return locs[0];
+  };
+  const isError = (value) => "code" in value;
+  const done = (id, changes = { removed: [], references: 0 }) => {
+    const text = doc.toString({ lineWidth: 0, flowCollectionPadding: false });
+    return { ok: true, source: crlf ? text.replace(/\n/g, "\r\n") : text, id, changes };
+  };
+  switch (op.kind) {
+    case "add": {
+      if (!NODE_TYPES.includes(op.node.type)) return fail(source, "invalid-value", "type");
+      if (trimmed(op.node.title) === "") return fail(source, "invalid-value", "title");
+      let seq2;
+      let at;
+      let parentId;
+      if (op.afterId !== void 0) {
+        const after = locate(op.afterId);
+        if (isError(after)) return fail(source, after.code, after.subject);
+        seq2 = after.seq;
+        at = seq2.items.indexOf(after.map) + 1;
+        parentId = after.parent ? idOf(after.parent.map) : void 0;
+      } else if (op.parentId !== void 0) {
+        const parent = locate(op.parentId);
+        if (isError(parent)) return fail(source, parent.code, parent.subject);
+        seq2 = childrenOf(doc, parent.map);
+        at = seq2.items.length;
+        parentId = op.parentId;
+      } else {
+        seq2 = rootNodes(doc);
+        at = seq2.items.length;
+      }
+      const id = op.node.id === void 0 || trimmed(op.node.id) === "" ? suggestId(source, op.node.title, parentId) : trimmed(op.node.id);
+      if (!ID_PATTERN.test(id)) return fail(source, "invalid-id", id);
+      if (ids.has(id)) return fail(source, "duplicate-id", id);
+      const { id: _ignored, type, title, ...rest } = op.node;
+      const problem = checkPatch(rest, ids, id);
+      if (problem) return fail(source, problem.code, problem.subject);
+      const map2 = doc.createNode({ id, type, title: trimmed(title) });
+      applyPatch(doc, map2, rest);
+      seq2.items.splice(at, 0, map2);
+      return done(id);
+    }
+    case "update": {
+      const target = locate(op.id);
+      if (isError(target)) return fail(source, target.code, target.subject);
+      const problem = checkPatch(op.patch, ids, op.id);
+      if (problem) return fail(source, problem.code, problem.subject);
+      applyPatch(doc, target.map, op.patch);
+      return done(op.id);
+    }
+    case "rename": {
+      const target = locate(op.id);
+      if (isError(target)) return fail(source, target.code, target.subject);
+      const newId = trimmed(op.newId);
+      if (newId === op.id) return done(op.id);
+      if (!ID_PATTERN.test(newId)) return fail(source, "invalid-id", newId);
+      if (ids.has(newId)) return fail(source, "duplicate-id", newId);
+      const idNode = target.map.get("id", true);
+      if (isScalar(idNode)) idNode.value = newId;
+      else target.map.set("id", newId);
+      const references = rewriteDependencies(doc, (dep) => dep === op.id ? newId : dep);
+      return done(newId, { removed: [], references });
+    }
+    case "move": {
+      const target = locate(op.id);
+      if (isError(target)) return fail(source, target.code, target.subject);
+      const { seq: seq2, map: map2, parent } = target;
+      const i = seq2.items.indexOf(map2);
+      switch (op.how) {
+        case "up":
+        case "down": {
+          const j = op.how === "up" ? i - 1 : i + 1;
+          if (j < 0 || j >= seq2.items.length) return fail(source, "at-edge", op.id);
+          [seq2.items[i], seq2.items[j]] = [seq2.items[j], seq2.items[i]];
+          return done(op.id);
+        }
+        case "indent": {
+          const previous = seq2.items[i - 1];
+          if (!isMap(previous)) return fail(source, "at-edge", op.id);
+          seq2.items.splice(i, 1);
+          childrenOf(doc, previous).items.push(map2);
+          return done(op.id);
+        }
+        case "outdent": {
+          if (!parent) return fail(source, "at-edge", op.id);
+          seq2.items.splice(i, 1);
+          dropEmptyChildren(parent);
+          parent.seq.items.splice(parent.seq.items.indexOf(parent.map) + 1, 0, map2);
+          return done(op.id);
+        }
+      }
+      return fail(source, "invalid-value", "how");
+    }
+    case "delete": {
+      const target = locate(op.id);
+      if (isError(target)) return fail(source, target.code, target.subject);
+      const removed = subtreeIds(target.map);
+      target.seq.items.splice(target.seq.items.indexOf(target.map), 1);
+      dropEmptyChildren(target.parent);
+      const remaining = new Set(index(doc).keys());
+      const gone = new Set(removed.filter((id) => !remaining.has(id)));
+      const references = rewriteDependencies(doc, (dep) => gone.has(dep) ? null : dep);
+      return done(op.id, { removed, references });
+    }
+  }
+}
+
 // packages/core/src/index.ts
 function compile(source, options = {}) {
   const sourceHash = hashSource(source);
@@ -7065,12 +7349,14 @@ export {
   STATUSES,
   compile,
   dependencyOrder,
+  edit,
   extractSourceHash,
   formatPath,
   hashSource,
   parse2 as parse,
   priorityRank,
   render,
+  suggestId,
   validate,
   walk
 };
