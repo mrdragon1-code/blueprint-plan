@@ -1,0 +1,9 @@
+{
+  "//": "Processo principale, preload, codice condiviso e test: con i tipi di Node, senza DOM.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": ["src/main", "src/preload", "src/shared", "test", "electron.vite.config.ts", "vitest.config.ts"]
+}

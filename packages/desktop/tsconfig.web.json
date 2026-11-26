@@ -1,0 +1,10 @@
+{
+  "//": "Renderer: DOM e React, senza i tipi di Node (gira nella sandbox).",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": [],
+    "jsx": "react-jsx"
+  },
+  "include": ["src/renderer", "src/shared"]
+}

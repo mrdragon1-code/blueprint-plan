@@ -33,6 +33,11 @@ jobs:
           npm run typecheck -w @blueprint-plan/core
           npm test -w @blueprint-plan/core
 
+      - name: Tipi e test dell'app desktop
+        run: |
+          npm run typecheck -w @blueprint-plan/desktop
+          npm test -w @blueprint-plan/desktop
+
       - name: Installa Claude Code
         # Versione fissa: i comandi plugin validate e plugin test non cambiano sotto i piedi della CI.
         run: npm install -g @anthropic-ai/claude-code@2.1.332
