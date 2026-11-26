@@ -38,6 +38,23 @@
       "title": "Dimensione massima iniettata",
       "description": "Oltre questo numero di caratteri si inietta l'inizio del documento e il percorso del file completo. Minimo 1000: un valore più basso viene ignorato.",
       "default": 40000
+    },
+    "planCheck": {
+      "type": "string",
+      "title": "Controllo del piano",
+      "description": "Quando Claude presenta il piano: block gli fa correggere un piano che non cita tutti i Must (al massimo 2 volte, poi passa con un avviso), warn avvisa soltanto, off non controlla.",
+      "options": [
+        "block",
+        "warn",
+        "off"
+      ],
+      "default": "block"
+    },
+    "architecture": {
+      "type": "boolean",
+      "title": "Genera architecture.md",
+      "description": "Scrive anche architecture.md accanto al Markdown dei requisiti: vincoli, componenti candidati, ordine di costruzione e ADR da completare nel piano.",
+      "default": false
     }
   }
 }

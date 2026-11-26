@@ -42,7 +42,7 @@ export const key = (path: string) => path.replace(/\\/g, '/').replace(/^[A-Za-z]
 export function engine(
   on: On,
   files: Record<string, string>,
-  { failWrites = false, dirs = [] as string[], readOnly = [] as string[] } = {},
+  { failWrites = false, dirs = [] as string[], readOnly = [] as string[], unreadable = [] as string[], quietToasts = false } = {},
 ) {
   const statuses: (string | undefined)[] = []
   on('session.root', () => ({ value: ROOT }))
@@ -50,6 +50,7 @@ export function engine(
   on('fs.read', (_, e) => {
     const text = files[key(e.path)]
     if (text === undefined) throw new Error(`ENOENT ${e.path}`)
+    if (unreadable.includes(key(e.path))) throw new Error(`EIO ${e.path}`)
     return { value: text }
   })
   on('fs.write', (_, e) => {
@@ -68,7 +69,8 @@ export function engine(
   on('clock.every', () => ({ value: undefined }))
   on('prompt.attachment', (_, e) => ({ text: e.text }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.toast', () => ({ value: undefined }))
+  // Chi vuole leggere i toast li raccoglie con un suo hook: `quietToasts` lascia libero questo.
+  if (!quietToasts) on('ui.toast', () => ({ value: undefined }))
   return { files, statuses }
 }
 

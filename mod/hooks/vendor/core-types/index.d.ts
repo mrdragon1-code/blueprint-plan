@@ -3,7 +3,9 @@ import type { Blueprint, Diagnostic } from './schema.ts';
 export * from './schema.ts';
 export { parse, type ParseResult, type SourcePosition } from './parse.ts';
 export { validate, dependencyOrder, type DependencyOrder } from './validate.ts';
-export { render, hashSource, extractSourceHash, HASH_MARKER, type RenderOptions } from './render.ts';
+export { render, hashSource, extractSourceHash, safeSourcePath, HASH_MARKER, type RenderOptions } from './render.ts';
+export { coverage, citedIds, type Coverage, type CoverageItem } from './coverage.ts';
+export { renderArchitecture, type ArchitectureOptions } from './architecture.ts';
 export { edit, suggestId, type EditChanges, type EditError, type EditErrorCode, type EditOp, type EditResult, type MoveDirection, type NewNode, type NodePatch, } from './edit.ts';
 export interface CompileResult {
     /** Vero se non ci sono errori (gli avvisi sono ammessi). */

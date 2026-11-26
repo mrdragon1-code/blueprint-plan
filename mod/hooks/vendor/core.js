@@ -1014,8 +1014,8 @@ function doubleQuotedString(value, ctx) {
         case "u":
           {
             str += json.slice(start, i);
-            const code2 = json.substr(i + 2, 4);
-            switch (code2) {
+            const code3 = json.substr(i + 2, 4);
+            switch (code3) {
               case "0000":
                 str += "\\0";
                 break;
@@ -1041,8 +1041,8 @@ function doubleQuotedString(value, ctx) {
                 str += "\\P";
                 break;
               default:
-                if (code2.substr(0, 2) === "00")
-                  str += "\\x" + code2.substr(2);
+                if (code3.substr(0, 2) === "00")
+                  str += "\\x" + code3.substr(2);
                 else
                   str += json.substr(i, 6);
             }
@@ -3186,22 +3186,22 @@ function assertCollection(contents) {
 
 // packages/core/node_modules/yaml/browser/dist/errors.js
 var YAMLError = class extends Error {
-  constructor(name, pos, code2, message) {
+  constructor(name, pos, code3, message) {
     super();
     this.name = name;
-    this.code = code2;
+    this.code = code3;
     this.message = message;
     this.pos = pos;
   }
 };
 var YAMLParseError = class extends YAMLError {
-  constructor(pos, code2, message) {
-    super("YAMLParseError", pos, code2, message);
+  constructor(pos, code3, message) {
+    super("YAMLParseError", pos, code3, message);
   }
 };
 var YAMLWarning = class extends YAMLError {
-  constructor(pos, code2, message) {
-    super("YAMLWarning", pos, code2, message);
+  constructor(pos, code3, message) {
+    super("YAMLWarning", pos, code3, message);
   }
 };
 var prettifyError = (src, lc) => (error) => {
@@ -4012,7 +4012,7 @@ function resolveFlowScalar(scalar, strict, onError) {
   const { offset, type, source, end } = scalar;
   let _type;
   let value;
-  const _onError = (rel, code2, msg) => onError(offset + rel, code2, msg);
+  const _onError = (rel, code3, msg) => onError(offset + rel, code3, msg);
   switch (type) {
     case "scalar":
       _type = Scalar.PLAIN;
@@ -4210,9 +4210,9 @@ var escapeCodes = {
 function parseCharCode(source, offset, length, onError) {
   const cc = source.substr(offset, length);
   const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc);
-  const code2 = ok ? parseInt(cc, 16) : NaN;
+  const code3 = ok ? parseInt(cc, 16) : NaN;
   try {
-    return String.fromCodePoint(code2);
+    return String.fromCodePoint(code3);
   } catch {
     const raw = source.substr(offset - 2, length + 2);
     onError(offset - 2, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
@@ -4482,12 +4482,12 @@ var Composer = class {
     this.prelude = [];
     this.errors = [];
     this.warnings = [];
-    this.onError = (source, code2, message, warning) => {
+    this.onError = (source, code3, message, warning) => {
       const pos = getErrorPos(source);
       if (warning)
-        this.warnings.push(new YAMLWarning(pos, code2, message));
+        this.warnings.push(new YAMLWarning(pos, code3, message));
       else
-        this.errors.push(new YAMLParseError(pos, code2, message));
+        this.errors.push(new YAMLParseError(pos, code3, message));
     };
     this.directives = new Directives({ version: options.version || "1.2" });
     this.options = options;
@@ -6301,8 +6301,8 @@ function parse2(source) {
     }
     return void 0;
   };
-  const report = (code2, message, path, severity = "error") => {
-    const diagnostic = { severity, code: code2, message, path };
+  const report = (code3, message, path, severity = "error") => {
+    const diagnostic = { severity, code: code3, message, path };
     const pos = locate(path);
     if (pos) {
       diagnostic.line = pos.line;
@@ -6798,11 +6798,14 @@ function bulletList(items) {
 }
 var isOpenQuestion = (node) => node.type === "question" && node.status === "idea";
 var inMatrix = (node) => node.type !== "question" && node.type !== "decision";
+function safeSourcePath(path) {
+  let out = (path ?? "").replace(/[`\r\n]/g, "");
+  while (out.includes("-->")) out = out.replaceAll("-->", "");
+  return out.trim() === "" ? "blueprint.yaml" : out;
+}
 function render(blueprint, options = {}) {
   const t = STRINGS[options.lang ?? DEFAULT_LANG];
-  let sourcePath = (options.sourcePath ?? "").replace(/[`\r\n]/g, "");
-  while (sourcePath.includes("-->")) sourcePath = sourcePath.replaceAll("-->", "");
-  if (sourcePath.trim() === "") sourcePath = "blueprint.yaml";
+  const sourcePath = safeSourcePath(options.sourcePath);
   const { project } = blueprint;
   const out = [];
   const blank = () => {
@@ -7033,11 +7036,137 @@ function hashSource(source) {
   return sha256Hex(source.replace(/\r\n?/g, "\n"));
 }
 
+// packages/core/src/coverage.ts
+var isWork = (node) => node.type !== "question" && node.type !== "decision";
+var isMustWork = (node) => node.priority === "must" && isWork(node);
+var descendants = (node) => node.children.flatMap((c) => [c, ...descendants(c)]);
+function citedIds(text) {
+  const ids = /* @__PURE__ */ new Set();
+  for (const match of text.matchAll(/[A-Za-z][A-Za-z0-9_.-]*/g)) {
+    const before = text[match.index - 1];
+    if (before === "/" || before === "\\") continue;
+    const token = match[0];
+    const variants = [token, token.replace(/[._-]+$/, "")];
+    if (token.includes("-")) variants.push(...token.split("-").map((part) => part.replace(/[._]+$/, "")));
+    for (const v of variants) if (/^[A-Za-z]/.test(v)) ids.add(v);
+  }
+  return ids;
+}
+function coverage(blueprint, planText) {
+  const cited = citedIds(planText);
+  const required = [];
+  const covered = [];
+  const missing = [];
+  walk(blueprint.nodes, (node) => {
+    if (!isMustWork(node) || node.status === "done") return;
+    const below = descendants(node);
+    if (below.some(isMustWork)) return;
+    const item = { id: node.id, title: node.title, type: node.type };
+    required.push(item);
+    if (cited.has(node.id) || below.some((d) => cited.has(d.id))) covered.push(item);
+    else missing.push(item);
+  });
+  return { required, covered, missing };
+}
+
+// packages/core/src/architecture.ts
+var STRINGS2 = {
+  it: {
+    generated: (source) => `File generato da Blueprint Plan a partire da ${source}. Non modificarlo: modifica la sorgente e rigeneralo.`,
+    title: (name) => `Architettura: ${name}`,
+    banner: (requirements) => `> Scheletro da completare nel piano: responsabilit\xE0, interfacce e dati di ogni componente, e un ADR per ogni scelta. I requisiti completi sono in \`${requirements}\`.`,
+    constraints: "Vincoli",
+    nonGoals: "Fuori ambito",
+    nothing: "_Nessuno dichiarato._",
+    components: "Componenti candidati",
+    componentsIntro: "Uno per ogni nodo di primo livello del blueprint: \xE8 un punto di partenza, il piano pu\xF2 unirli o dividerli.",
+    componentTodo: "_Da definire: responsabilit\xE0, interfacce, dati._",
+    covers: "Requisiti",
+    buildOrder: "Ordine di costruzione",
+    buildOrderIntro: "Dalle dipendenze dichiarate: ogni voce viene dopo quelle da cui dipende.",
+    blocked: (ids) => `In un ciclo di dipendenze, quindi senza ordine: ${ids}.`,
+    decisions: "Decisioni (ADR)",
+    decisionsIntro: "Per ogni decisione: contesto, opzioni considerate, decisione, conseguenze.",
+    noDecisions: "_Nessuna decisione nel blueprint: aggiungi qui gli ADR che il piano introduce._",
+    adrTodo: "_Contesto, opzioni, decisione e conseguenze da scrivere._",
+    openQuestions: "Domande aperte che possono cambiare l'architettura"
+  },
+  en: {
+    generated: (source) => `Generated by Blueprint Plan from ${source}. Do not edit: change the source and regenerate.`,
+    title: (name) => `Architecture: ${name}`,
+    banner: (requirements) => `> Skeleton to complete in the plan: responsibilities, interfaces and data of each component, and an ADR for each choice. The full requirements are in \`${requirements}\`.`,
+    constraints: "Constraints",
+    nonGoals: "Out of scope",
+    nothing: "_None declared._",
+    components: "Candidate components",
+    componentsIntro: "One for each top-level node of the blueprint: a starting point, the plan may merge or split them.",
+    componentTodo: "_To define: responsibilities, interfaces, data._",
+    covers: "Requirements",
+    buildOrder: "Build order",
+    buildOrderIntro: "From the declared dependencies: each item comes after those it depends on.",
+    blocked: (ids) => `In a dependency cycle, so without an order: ${ids}.`,
+    decisions: "Decisions (ADR)",
+    decisionsIntro: "For each decision: context, options considered, decision, consequences.",
+    noDecisions: "_No decisions in the blueprint: add here the ADRs the plan introduces._",
+    adrTodo: "_Context, options, decision and consequences to write._",
+    openQuestions: "Open questions that may change the architecture"
+  }
+};
+var code2 = (id) => `\`${id}\``;
+var isWork2 = (node) => node.type !== "question" && node.type !== "decision";
+var descendants2 = (node) => node.children.flatMap((c) => [c, ...descendants2(c)]);
+function renderArchitecture(blueprint, options = {}) {
+  const t = STRINGS2[options.lang ?? DEFAULT_LANG];
+  const { project } = blueprint;
+  const out = [];
+  const list = (items) => items.length > 0 ? items.map((i) => `- ${i}`) : [t.nothing];
+  out.push(`<!-- ${t.generated(safeSourcePath(options.sourcePath))} -->`);
+  if (options.sourceHash) out.push(`<!-- ${HASH_MARKER}: ${options.sourceHash} -->`);
+  out.push("", `# ${t.title(project.name)}`, "", t.banner(safeSourcePath(options.requirementsPath ?? "requirements.md")), "");
+  const constraintNodes = [];
+  walk(blueprint.nodes, (node) => {
+    if (node.type === "constraint") constraintNodes.push(`${code2(node.id)} \u2014 ${node.title}`);
+  });
+  out.push(`## ${t.constraints}`, "", ...list([...project.constraints, ...constraintNodes]), "");
+  out.push(`## ${t.nonGoals}`, "", ...list(project.non_goals), "");
+  out.push(`## ${t.components}`, "", t.componentsIntro, "");
+  for (const node of blueprint.nodes.filter(isWork2)) {
+    const work = descendants2(node).filter(isWork2);
+    out.push(`### ${node.title} (${code2(node.id)})`, "", t.componentTodo, "");
+    if (work.length > 0) out.push(`**${t.covers}:** ${work.map((n) => code2(n.id)).join(", ")}`, "");
+  }
+  const { order, blocked } = dependencyOrder(blueprint);
+  const hasDependencies = order.some((n) => n.depends_on.length > 0) || blocked.length > 0;
+  if (hasDependencies) {
+    out.push(`## ${t.buildOrder}`, "", t.buildOrderIntro, "");
+    out.push(...order.filter(isWork2).map((n, i) => `${i + 1}. ${code2(n.id)} \u2014 ${n.title}`));
+    if (blocked.length > 0) out.push("", t.blocked(blocked.map((n) => code2(n.id)).join(", ")));
+    out.push("");
+  }
+  out.push(`## ${t.decisions}`, "", t.decisionsIntro, "");
+  const decisions = [];
+  const questions = [];
+  walk(blueprint.nodes, (node) => {
+    if (node.type === "decision") decisions.push(node);
+    else if (node.type === "question" && node.status === "idea") questions.push(node);
+  });
+  if (decisions.length === 0) out.push(t.noDecisions, "");
+  for (const node of decisions) {
+    out.push(`### ADR ${code2(node.id)} \u2014 ${node.title}`, "");
+    out.push(node.description ? `> ${node.description.replace(/\n/g, "\n> ")}` : t.adrTodo, "");
+  }
+  if (questions.length > 0) {
+    out.push(`## ${t.openQuestions}`, "", ...questions.map((n) => `- ${code2(n.id)} \u2014 ${n.title}`), "");
+  }
+  return `${out.join("\n").replace(/\n+$/, "")}
+`;
+}
+
 // packages/core/src/edit.ts
-var fail = (source, code2, subject) => ({
+var fail = (source, code3, subject) => ({
   ok: false,
   source,
-  error: subject === void 0 ? { code: code2 } : { code: code2, subject }
+  error: subject === void 0 ? { code: code3 } : { code: code3, subject }
 });
 var idOf = (map2) => {
   const value = map2.get("id");
@@ -7347,7 +7476,9 @@ export {
   PRIORITIES,
   SCHEMA_VERSION,
   STATUSES,
+  citedIds,
   compile,
+  coverage,
   dependencyOrder,
   edit,
   extractSourceHash,
@@ -7356,6 +7487,8 @@ export {
   parse2 as parse,
   priorityRank,
   render,
+  renderArchitecture,
+  safeSourcePath,
   suggestId,
   validate,
   walk

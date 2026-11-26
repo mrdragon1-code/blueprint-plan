@@ -1,7 +1,7 @@
 // Logica della mod senza hook: impostazioni, build del Markdown, testi per il modello e per l'utente.
 import type { EngineInterface, PluginOptions } from 'claude-code'
 
-import { compile, walk, type Blueprint, type Diagnostic, type Lang } from './vendor/core.js'
+import { HASH_MARKER, compile, renderArchitecture, walk, type Blueprint, type Diagnostic, type Lang } from './vendor/core.js'
 
 export interface Settings {
   source: string
@@ -9,9 +9,16 @@ export interface Settings {
   lang: Lang
   autoInject: boolean
   maxChars: number
+  /** Cosa fare quando il piano presentato con ExitPlanMode non cita tutti i Must. */
+  planCheck: PlanCheck
+  /** Dove scrivere architecture.md, accanto al Markdown dei requisiti; `undefined` se spento. */
+  architecture?: string
   /** Opzioni non valide sostituite dal valore predefinito, da mostrare all'utente. */
   warnings: string[]
 }
+
+export const PLAN_CHECKS = ['block', 'warn', 'off'] as const
+export type PlanCheck = (typeof PLAN_CHECKS)[number]
 
 export const DEFAULTS = {
   source: 'blueprint.yaml',
@@ -19,6 +26,7 @@ export const DEFAULTS = {
   lang: 'it',
   autoInject: true,
   maxChars: 40000,
+  planCheck: 'block',
 } as const
 
 export const MIN_CHARS = 1000
@@ -66,7 +74,28 @@ export function readSettings(options: PluginOptions): Settings {
   if (typeof max === 'number' && Number.isFinite(max) && max >= MIN_CHARS) maxChars = Math.floor(max)
   else if (max !== undefined) warnings.push(s.badOption('maxChars', String(max), String(DEFAULTS.maxChars)))
 
-  return { source, output, lang, autoInject: options.autoInject !== false, maxChars, warnings }
+  // Claude Code convalida già i valori fuori dall'elenco (`options` nel manifest) e i booleani: qui basta leggerli.
+  const planCheck: PlanCheck = (PLAN_CHECKS as readonly unknown[]).includes(options.planCheck)
+    ? (options.planCheck as PlanCheck)
+    : DEFAULTS.planCheck
+
+  return {
+    source,
+    output,
+    lang,
+    autoInject: options.autoInject !== false,
+    maxChars,
+    planCheck,
+    ...(options.architecture === true ? { architecture: architecturePath(output, source) } : {}),
+    warnings,
+  }
+}
+
+/** architecture.md nella stessa cartella dei requisiti, senza mai coincidere con il sorgente o con i requisiti. */
+export function architecturePath(output: string, source: string): string {
+  const dir = output.replace(/[^\\/]*$/, '')
+  const path = `${dir}architecture.md`
+  return normalize(path) === normalize(output) || normalize(path) === normalize(source) ? `${dir}architecture.blueprint.md` : path
 }
 
 /** Un percorso assoluto resta com'è; uno relativo parte dalla radice del progetto, mai dalla cartella corrente. */
@@ -103,6 +132,13 @@ export type BuildOutcome =
       counts: Counts
       /** Vero se il Markdown su disco è stato riscritto in questa build. */
       wrote: boolean
+      /** Presenti se l'opzione architecture è attiva. */
+      architecturePath?: string
+      wroteArchitecture?: boolean
+      /** Il file c'era già e non è generato da Blueprint Plan: non è stato sovrascritto. */
+      architectureIsForeign?: boolean
+      /** Lo scheletro generato è su disco, quindi il modello può leggerlo. */
+      hasArchitecture?: boolean
     }
 
 function count(blueprint: Blueprint | undefined, diagnostics: Diagnostic[]): Counts {
@@ -144,14 +180,27 @@ export async function build($: EngineInterface, settings: Settings, { write = tr
   const source = await $.fs.read(sourcePath)
   const result = compile(source, { lang: settings.lang, sourcePath: settings.source })
   const outputPath = resolvePath(root, settings.output)
+  const architecturePath = settings.architecture !== undefined ? resolvePath(root, settings.architecture) : undefined
   let wrote = false
+  let wroteArchitecture = false
+  // Un architecture.md scritto dall'utente (senza il marcatore dei file generati) non si tocca.
+  const existingArchitecture =
+    architecturePath !== undefined && (await $.fs.exists(architecturePath)) ? await $.fs.read(architecturePath) : undefined
+  const architectureIsForeign = existingArchitecture !== undefined && !existingArchitecture.includes(HASH_MARKER)
   if (write && result.ok && result.markdown !== undefined) {
-    const current = (await $.fs.exists(outputPath)) ? await $.fs.read(outputPath) : undefined
-    if (current !== result.markdown) {
-      await $.fs.write(outputPath, result.markdown)
-      wrote = true
+    wrote = await writeIfChanged($, outputPath, result.markdown)
+    if (architecturePath !== undefined && result.blueprint !== undefined && !architectureIsForeign) {
+      const architecture = renderArchitecture(result.blueprint, {
+        lang: settings.lang,
+        sourcePath: settings.source,
+        sourceHash: result.sourceHash,
+        requirementsPath: settings.output,
+      })
+      wroteArchitecture = await writeIfChanged($, architecturePath, architecture)
     }
   }
+  // Lo scheletro generato c'è su disco: scritto ora o da una build precedente.
+  const hasArchitecture = wroteArchitecture || (existingArchitecture !== undefined && !architectureIsForeign)
   return {
     kind: 'compiled',
     ok: result.ok,
@@ -163,7 +212,16 @@ export async function build($: EngineInterface, settings: Settings, { write = tr
     diagnostics: result.diagnostics,
     counts: count(result.blueprint, result.diagnostics),
     wrote,
+    ...(architecturePath !== undefined ? { architecturePath, wroteArchitecture, architectureIsForeign, hasArchitecture } : {}),
   }
+}
+
+/** Scrive solo se il contenuto cambia; vero se ha scritto. */
+async function writeIfChanged($: EngineInterface, path: string, text: string): Promise<boolean> {
+  const current = (await $.fs.exists(path)) ? await $.fs.read(path) : undefined
+  if (current === text) return false
+  await $.fs.write(path, text)
+  return true
 }
 
 const STRINGS = {
@@ -179,6 +237,10 @@ const STRINGS = {
     broken: (source: string, list: string) =>
       `## Blueprint del progetto (da ${source})\n\nIl blueprint contiene errori e non è stato compilato. Prima di pianificare, segnala all'utente questi errori e chiedigli di correggerli:\n${list}`,
     built: (wrote: boolean, path: string) => (wrote ? `Markdown aggiornato: ${path}` : `Markdown già aggiornato: ${path}`),
+    foreignArchitecture: (path: string) =>
+      `${path} esiste già e non è generato da Blueprint Plan: non lo sovrascrivo. Rinominalo o spegni l'opzione architecture.`,
+    architecturePointer: (path: string) =>
+      `Lo scheletro dell'architettura da completare nel piano è in ${path}: usalo per componenti, ordine di costruzione e ADR.`,
     injected: 'Blueprint aggiunto al contesto della conversazione. Per pianificare con il blueprint entra in Plan Mode (Shift+Tab).',
     notInjected: 'Blueprint non iniettato: correggi prima gli errori.',
     usage:
@@ -205,6 +267,10 @@ const STRINGS = {
     broken: (source: string, list: string) =>
       `## Project blueprint (from ${source})\n\nThe blueprint has errors and was not compiled. Before planning, tell the user about these errors and ask them to fix them:\n${list}`,
     built: (wrote: boolean, path: string) => (wrote ? `Markdown updated: ${path}` : `Markdown already up to date: ${path}`),
+    foreignArchitecture: (path: string) =>
+      `${path} already exists and was not generated by Blueprint Plan: not overwriting it. Rename it or turn off the architecture option.`,
+    architecturePointer: (path: string) =>
+      `The architecture skeleton to complete in the plan is in ${path}: use it for components, build order and ADRs.`,
     injected: 'Blueprint added to the conversation context. To plan with it, enter Plan Mode (Shift+Tab).',
     notInjected: 'Blueprint not injected: fix the errors first.',
     usage:
@@ -262,7 +328,12 @@ export function injectionText(outcome: BuildOutcome, settings: Settings): string
     md.length > settings.maxChars
       ? truncateAtLine(md, settings.maxChars) + s.truncated(settings.output, md.length)
       : md
-  return `${s.header(settings.source)}\n\n${body}`
+  // Il rimando solo allo scheletro generato e già su disco: non a un file dell'utente con lo stesso nome.
+  const pointer =
+    settings.architecture !== undefined && outcome.hasArchitecture === true
+      ? `\n\n${s.architecturePointer(settings.architecture)}`
+      : ''
+  return `${s.header(settings.source)}${pointer}\n\n${body}`
 }
 
 /** Il resoconto di un comando per l'utente. */
@@ -272,6 +343,15 @@ export function report(outcome: BuildOutcome, settings: Settings, { built }: { b
   if (outcome.kind === 'missing') return [...lines, s.missing(outcome.sourcePath)].join('\n')
   lines.push(s.status(outcome.counts))
   lines.push(outcome.diagnostics.length > 0 ? formatDiagnostics(outcome.diagnostics, settings.source, settings.lang) : s.noIssues)
-  if (built && outcome.ok) lines.push(s.built(outcome.wrote, outcome.outputPath))
+  if (built && outcome.ok) {
+    lines.push(s.built(outcome.wrote, outcome.outputPath))
+    if (outcome.architecturePath !== undefined) {
+      lines.push(
+        outcome.architectureIsForeign === true
+          ? s.foreignArchitecture(outcome.architecturePath)
+          : s.built(outcome.wroteArchitecture === true, outcome.architecturePath),
+      )
+    }
+  }
   return lines.join('\n')
 }

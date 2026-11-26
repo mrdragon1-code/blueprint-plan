@@ -8,6 +8,8 @@ export interface RenderOptions {
 }
 /** Marcatore leggibile dalla mod per capire se il Markdown è aggiornato rispetto allo YAML. */
 export declare const HASH_MARKER = "blueprint-source-sha256";
+/** Il percorso finisce in un commento HTML e in un codice inline: niente `-->`, backtick o a capo. */
+export declare function safeSourcePath(path: string | undefined): string;
 export declare function render(blueprint: Blueprint, options?: RenderOptions): string;
 /** Legge l'hash della sorgente dall'intestazione di un Markdown generato. */
 export declare function extractSourceHash(markdown: string): string | undefined;

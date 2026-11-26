@@ -209,12 +209,16 @@ function bulletList(items: string[]): string[] {
 const isOpenQuestion = (node: BlueprintNode): boolean => node.type === 'question' && node.status === 'idea';
 const inMatrix = (node: BlueprintNode): boolean => node.type !== 'question' && node.type !== 'decision';
 
+/** Il percorso finisce in un commento HTML e in un codice inline: niente `-->`, backtick o a capo. */
+export function safeSourcePath(path: string | undefined): string {
+  let out = (path ?? '').replace(/[`\r\n]/g, '');
+  while (out.includes('-->')) out = out.replaceAll('-->', '');
+  return out.trim() === '' ? 'blueprint.yaml' : out;
+}
+
 export function render(blueprint: Blueprint, options: RenderOptions = {}): string {
   const t = STRINGS[options.lang ?? DEFAULT_LANG];
-  // Il percorso finisce in un commento HTML e in un codice inline: niente `-->`, backtick o a capo.
-  let sourcePath = (options.sourcePath ?? '').replace(/[`\r\n]/g, '');
-  while (sourcePath.includes('-->')) sourcePath = sourcePath.replaceAll('-->', '');
-  if (sourcePath.trim() === '') sourcePath = 'blueprint.yaml';
+  const sourcePath = safeSourcePath(options.sourcePath);
   const { project } = blueprint;
   const out: string[] = [];
   const blank = (): void => {
