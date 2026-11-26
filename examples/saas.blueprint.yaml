@@ -1,0 +1,152 @@
+# yaml-language-server: $schema=../schema/blueprint.schema.json
+# Esempio più ricco: un SaaS multi-tenant per prenotare sale riunioni.
+version: 1
+
+project:
+  name: RoomBook
+  vision: Prenotare una sala riunioni in meno di dieci secondi, da qualsiasi dispositivo.
+  context: |
+    Aziende da 20 a 500 dipendenti. Oggi usano fogli condivisi e calendari separati,
+    con doppie prenotazioni frequenti. Il team è di tre sviluppatori full stack.
+  constraints:
+    - Dati ospitati nell'Unione Europea (GDPR).
+    - Disponibilità mensile del 99,9%.
+    - Budget infrastruttura sotto i 500 € al mese per i primi 50 clienti.
+  non_goals:
+    - Gestione di scrivanie condivise (hot desking).
+    - Fatturazione a consumo.
+
+nodes:
+  - id: TENANT
+    type: epic
+    title: Organizzazioni e utenti
+    priority: must
+    children:
+      - id: TENANT.SIGNUP
+        type: requirement
+        title: Registrazione di un'organizzazione
+        rank: 1
+        acceptance:
+          - Chi si registra diventa amministratore della nuova organizzazione.
+          - Il dominio email aziendale viene verificato prima dell'attivazione.
+      - id: TENANT.ISOLATION
+        type: constraint
+        title: Isolamento dei dati tra organizzazioni
+        description: Ogni query passa per il filtro sull'organizzazione; nessuna eccezione.
+      - id: TENANT.ROLES
+        type: feature
+        title: Ruoli
+        children:
+          - id: TENANT.ROLES.ADMIN
+            type: requirement
+            title: Ruolo amministratore
+            acceptance:
+              - Solo gli amministratori creano sale e invitano utenti.
+          - id: TENANT.ROLES.CUSTOM
+            type: requirement
+            title: Ruoli personalizzati
+            priority: could
+      - id: TENANT.SSO
+        type: decision
+        title: SSO con SAML solo nel piano Enterprise
+        status: agreed
+
+  - id: AUTH
+    type: epic
+    title: Autenticazione
+    priority: must
+    depends_on: [TENANT]
+    children:
+      - id: AUTH.LOGIN
+        type: requirement
+        title: Accesso con email e link magico
+        acceptance:
+          - Il link scade dopo 15 minuti ed è monouso.
+      - id: AUTH.MFA
+        type: requirement
+        title: Autenticazione a due fattori
+        priority: should
+        acceptance:
+          - Gli amministratori possono renderla obbligatoria per tutta l'organizzazione.
+      - id: AUTH.SESSION
+        type: question
+        title: Quanto deve durare una sessione inattiva?
+        status: agreed
+        description: Risposta concordata — 12 ore, configurabile dall'amministratore.
+
+  - id: BOOKING
+    type: epic
+    title: Prenotazioni
+    priority: must
+    depends_on: [AUTH, ROOMS]
+    children:
+      - id: BOOKING.CREATE
+        type: requirement
+        title: Prenotare una sala
+        rank: 2
+        acceptance:
+          - Due prenotazioni sovrapposte sulla stessa sala sono impossibili, anche in concorrenza.
+          - La conferma arriva in meno di 2 secondi.
+      - id: BOOKING.RECURRING
+        type: requirement
+        title: Prenotazioni ricorrenti
+        priority: should
+        depends_on: [BOOKING.CREATE]
+        acceptance:
+          - Le ricorrenze settimanali e mensili seguono le regole RRULE.
+      - id: BOOKING.CALENDAR
+        type: feature
+        title: Sincronizzazione con i calendari
+        priority: should
+        depends_on: [BOOKING.CREATE]
+        children:
+          - id: BOOKING.CALENDAR.GOOGLE
+            type: requirement
+            title: Google Calendar
+            acceptance:
+              - Una prenotazione compare nel calendario dell'utente entro un minuto.
+          - id: BOOKING.CALENDAR.OUTLOOK
+            type: requirement
+            title: Microsoft 365
+            priority: could
+          - id: BOOKING.CALENDAR.PROVIDER
+            type: decision
+            title: Libreria di integrazione o API dirette?
+            description: Da decidere dopo lo spike sulle quote delle API.
+
+  - id: ROOMS
+    type: feature
+    title: Catalogo delle sale
+    priority: must
+    depends_on: [TENANT]
+    acceptance:
+      - Ogni sala ha nome, capienza, piano e dotazioni.
+      - Le sale si filtrano per capienza e dotazioni.
+
+  - id: BILLING
+    type: epic
+    title: Abbonamenti
+    priority: should
+    depends_on: [TENANT]
+    children:
+      - id: BILLING.PLANS
+        type: requirement
+        title: Piani Base e Enterprise
+        acceptance:
+          - Il cambio di piano ha effetto immediato e viene ripartito pro rata.
+      - id: BILLING.PROVIDER
+        type: question
+        title: Stripe o Paddle come fornitore di pagamento?
+        description: Paddle gestisce l'IVA come merchant of record, Stripe costa meno.
+
+  - id: ANALYTICS
+    type: feature
+    title: Statistiche di utilizzo delle sale
+    priority: could
+    depends_on: [BOOKING]
+
+  - id: KIOSK
+    type: feature
+    title: Tablet fuori dalla sala
+    priority: wont
+    description: Fuori ambito per la prima versione; da rivalutare dopo 6 mesi.

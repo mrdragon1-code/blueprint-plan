@@ -1,0 +1,21 @@
+{
+  "name": "blueprint-plan",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Blueprint Plan: requisiti gerarchici in YAML, compilati in Markdown e iniettati nella Plan Mode di Claude Code.",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "node scripts/build-mod.mjs",
+    "test": "npm test -w @blueprint-plan/core && claude plugin test mod",
+    "typecheck": "npm run typecheck -w @blueprint-plan/core",
+    "validate": "claude plugin validate mod",
+    "check": "npm run build && npm run typecheck && npm test && npm run validate"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

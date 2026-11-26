@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Blueprint Plan v1",
+  "description": "Requisiti e idee di un progetto in forma gerarchica, con priorità MoSCoW. Le regole che il JSON Schema non può esprimere (ID univoci, dipendenze esistenti, assenza di cicli) le controlla il validatore di Blueprint Plan. Un campo facoltativo lasciato vuoto (null) vale come assente. Le chiavi sconosciute sono un errore qui, per scovare subito gli errori di battitura nell'editor; il validatore le segnala come avviso e le ignora.",
+  "type": "object",
+  "required": ["version", "project", "nodes"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "description": "Versione del formato. Oggi esiste solo la 1.",
+      "const": 1
+    },
+    "project": { "$ref": "#/definitions/project" },
+    "nodes": {
+      "description": "Albero dei nodi: epic, feature, requisiti, vincoli, decisioni e domande.",
+      "type": "array",
+      "items": { "$ref": "#/definitions/node" }
+    }
+  },
+  "definitions": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "optionalText": {
+      "type": ["string", "null"]
+    },
+    "textList": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/definitions/text" }
+    },
+    "project": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/definitions/text", "description": "Nome del progetto, su una riga (gli a capo diventano spazi)." },
+        "vision": { "$ref": "#/definitions/optionalText", "description": "In una frase: che cosa deve ottenere il progetto." },
+        "context": { "$ref": "#/definitions/optionalText", "description": "Utenti, situazione attuale, team, scadenze." },
+        "constraints": { "$ref": "#/definitions/textList", "description": "Vincoli che valgono per tutto il progetto." },
+        "non_goals": { "$ref": "#/definitions/textList", "description": "Ciò che il progetto esplicitamente non farà." }
+      }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+      "description": "Identificatore univoco, citato nei passi del piano. Esempio: AUTH o AUTH.LOGIN."
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "type", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "type": {
+          "description": "Che cosa rappresenta il nodo.",
+          "enum": ["epic", "feature", "requirement", "constraint", "decision", "question"]
+        },
+        "title": { "$ref": "#/definitions/text", "description": "Titolo breve, su una riga (gli a capo diventano spazi)." },
+        "priority": {
+          "description": "Priorità MoSCoW. Se manca, il nodo eredita quella del genitore; al primo livello vale should.",
+          "enum": ["must", "should", "could", "wont", null]
+        },
+        "rank": {
+          "description": "Ordine nella matrice delle priorità tra i nodi con la stessa priorità: 1 è il più importante; i nodi senza rank seguono in ordine di documento.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "description": { "$ref": "#/definitions/optionalText", "description": "Dettagli liberi; per una decisione, la motivazione." },
+        "acceptance": {
+          "$ref": "#/definitions/textList",
+          "description": "Criteri di accettazione verificabili. Attesi per ogni requirement o feature must che non ha figli requirement o feature."
+        },
+        "depends_on": {
+          "description": "ID dei nodi che devono essere realizzati prima di questo.",
+          "type": ["array", "null"],
+          "items": { "$ref": "#/definitions/id" }
+        },
+        "status": {
+          "description": "idea (predefinito): da discutere; agreed: concordato (per una domanda: risposta data); done: realizzato.",
+          "enum": ["idea", "agreed", "done", null]
+        },
+        "children": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/definitions/node" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "name": "blueprint-plan",
+  "version": "0.1.0",
+  "description": "Requisiti gerarchici con priorità in blueprint.yaml, compilati in Markdown e iniettati nella Plan Mode di Claude Code.",
+  "license": "MIT",
+  "userConfig": {
+    "source": {
+      "type": "string",
+      "title": "File del blueprint",
+      "description": "Percorso del blueprint YAML, relativo alla radice del progetto.",
+      "default": "blueprint.yaml"
+    },
+    "output": {
+      "type": "string",
+      "title": "File Markdown generato",
+      "description": "Dove scrivere il Markdown generato: un percorso relativo alla radice del progetto, senza '..' e diverso dal sorgente.",
+      "default": ".blueprint/requirements.md"
+    },
+    "lang": {
+      "type": "string",
+      "title": "Lingua del documento",
+      "description": "Lingua del Markdown generato e delle istruzioni date a Claude.",
+      "options": [
+        "it",
+        "en"
+      ],
+      "default": "it"
+    },
+    "autoInject": {
+      "type": "boolean",
+      "title": "Iniezione automatica in Plan Mode",
+      "description": "Aggiunge il blueprint al promemoria della Plan Mode ogni volta che la Plan Mode si attiva.",
+      "default": true
+    },
+    "maxChars": {
+      "type": "number",
+      "title": "Dimensione massima iniettata",
+      "description": "Oltre questo numero di caratteri si inietta l'inizio del documento e il percorso del file completo. Minimo 1000: un valore più basso viene ignorato.",
+      "default": 40000
+    }
+  }
+}

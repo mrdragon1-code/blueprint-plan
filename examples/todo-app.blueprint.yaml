@@ -1,0 +1,82 @@
+# yaml-language-server: $schema=../schema/blueprint.schema.json
+# Esempio minimo: una app di liste di cose da fare, solo web, senza account condivisi.
+version: 1
+
+project:
+  name: Todo App
+  vision: Una lista di cose da fare veloce, che funziona anche offline.
+  context: Progetto personale; un solo sviluppatore, rilascio in quattro settimane.
+  constraints:
+    - Solo browser moderni (ultime due versioni di Chrome, Firefox, Safari).
+    - Nessun backend a pagamento.
+  non_goals:
+    - Collaborazione in tempo reale tra più utenti.
+    - App native per iOS e Android.
+
+nodes:
+  - id: TASKS
+    type: epic
+    title: Gestione delle attività
+    priority: must
+    children:
+      - id: TASKS.CREATE
+        type: requirement
+        title: Creare un'attività
+        rank: 1
+        acceptance:
+          - Premendo Invio nel campo di testo l'attività compare in cima alla lista.
+          - Un titolo vuoto non crea nessuna attività.
+      - id: TASKS.COMPLETE
+        type: requirement
+        title: Segnare un'attività come fatta
+        rank: 2
+        depends_on: [TASKS.CREATE]
+        acceptance:
+          - Un clic sulla casella barra il titolo e sposta l'attività in fondo.
+      - id: TASKS.DELETE
+        type: requirement
+        title: Eliminare un'attività
+        priority: should
+        depends_on: [TASKS.CREATE]
+        acceptance:
+          - L'eliminazione si può annullare per 5 secondi.
+
+  - id: STORAGE
+    type: feature
+    title: Salvataggio locale
+    priority: must
+    description: |
+      Le attività restano nel browser e sopravvivono alla chiusura della scheda.
+      Niente sincronizzazione tra dispositivi nella prima versione.
+    acceptance:
+      - Dopo un ricaricamento della pagina la lista è identica.
+      - Funziona senza connessione di rete.
+    children:
+      - id: STORAGE.ENGINE
+        type: decision
+        title: IndexedDB invece di localStorage
+        status: agreed
+        description: localStorage è sincrono e limitato a circa 5 MB.
+
+  - id: FILTERS
+    type: feature
+    title: Filtri per stato
+    priority: could
+    depends_on: [STORAGE]
+    acceptance:
+      - Si può mostrare solo Tutte, Da fare o Fatte.
+    children:
+      - id: FILTERS.URL
+        type: question
+        title: Il filtro attivo va salvato nell'URL?
+
+  - id: THEMES
+    type: feature
+    title: Temi personalizzati
+    priority: wont
+    description: Rimandato a dopo il primo rilascio.
+
+  - id: A11Y
+    type: constraint
+    title: Accessibilità WCAG 2.2 AA
+    priority: must

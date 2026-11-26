@@ -1,0 +1,8 @@
+{
+  "//": "Solo src/, senza tipi Node né DOM: garantisce che il core resti puro e impacchettabile nella mod.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": []
+  },
+  "include": ["src"]
+}
