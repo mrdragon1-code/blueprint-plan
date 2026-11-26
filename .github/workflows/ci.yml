@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Installa le dipendenze
+        run: npm ci
+
+      - name: Ricostruisce il core dentro la mod
+        run: npm run build
+
+      - name: Il core impacchettato nel repository è aggiornato
+        # Anche i file nuovi non ancora nel repository (git diff non li vede).
+        run: |
+          git status --porcelain -- mod/hooks/vendor
+          test -z "$(git status --porcelain -- mod/hooks/vendor)"
+
+      - name: Tipi e test del core
+        run: |
+          npm run typecheck -w @blueprint-plan/core
+          npm test -w @blueprint-plan/core
+
+      - name: Installa Claude Code
+        # Versione fissa: i comandi plugin validate e plugin test non cambiano sotto i piedi della CI.
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
+      - name: Valida e testa la mod
+        run: |
+          claude plugin validate mod
+          claude plugin test mod

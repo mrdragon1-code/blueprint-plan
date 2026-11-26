@@ -1,0 +1,11 @@
+{
+  "name": "blueprint-plan",
+  "owner": { "name": "alex" },
+  "plugins": [
+    {
+      "name": "blueprint-plan",
+      "source": "./mod",
+      "description": "Requisiti gerarchici con priorità in blueprint.yaml, compilati in Markdown e iniettati nella Plan Mode di Claude Code."
+    }
+  ]
+}

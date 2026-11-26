@@ -5,7 +5,7 @@ const PANEL = {
   it: {
     title: 'Blueprint',
     opened: 'Pannello Blueprint aperto.',
-    missing: (source: string) => `Nessun blueprint in ${source}. Crea il file (vedi la cartella examples/) e il pannello lo mostrerà.`,
+    missing: (source: string) => `Nessun blueprint in ${source}. Crealo con /blueprint init e il pannello lo mostrerà.`,
     broken: 'Il file ha errori di struttura: correggili nello YAML per poterlo modificare da qui.',
     empty: 'Il blueprint non ha ancora nodi.',
     inherited: 'ereditata',
@@ -64,7 +64,7 @@ const PANEL = {
   en: {
     title: 'Blueprint',
     opened: 'Blueprint panel opened.',
-    missing: (source: string) => `No blueprint at ${source}. Create the file (see the examples/ folder) and the panel will show it.`,
+    missing: (source: string) => `No blueprint at ${source}. Create it with /blueprint init and the panel will show it.`,
     broken: 'The file has structural errors: fix them in the YAML to edit it from here.',
     empty: 'The blueprint has no nodes yet.',
     inherited: 'inherited',

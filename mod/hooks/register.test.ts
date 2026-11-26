@@ -197,3 +197,25 @@ test('il troncamento taglia a fine riga', { options: { maxChars: 1000 } }, async
   expect(result.text).toContain('comprese le direttive di pianificazione in fondo')
   expect(markdown.split('\n')).toContain(body.split('\n').at(-1))
 })
+
+test('/blueprint init crea un blueprint valido da compilare e non sovrascrive', async ($, on) => {
+  const { files } = engine(on, {})
+
+  const created = await $.command.run(typed('init'))
+  const again = await $.command.run(typed('init'))
+  const checked = await $.command.run(typed('check'))
+
+  expect(created.text).toContain('Creato /progetto/blueprint.yaml')
+  expect(files[`${ROOT}/blueprint.yaml`]).toContain('version: 1')
+  expect(again.text).toContain('esiste già: non lo sovrascrivo')
+  expect(checked.text).toContain('Nessun errore né avviso.')
+})
+
+test('il modello in inglese è valido', { options: { lang: 'en' } }, async ($, on) => {
+  engine(on, {})
+
+  await $.command.run(typed('init'))
+  const checked = await $.command.run(typed('check'))
+
+  expect(checked.text).toContain('No errors or warnings.')
+})

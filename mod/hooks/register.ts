@@ -2,6 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { injectionText, readSettings, report, resolvePath, strings, type Settings } from './blueprint'
 import { openPanel, registerPanel } from './panel'
+import { initTemplate } from './init'
 import { panelText } from './panel-text'
 import { MAX_REJECTIONS, coverageReport, missingIds, missingList, planCoverage, planText } from './plan-check'
 import type { CoverageItem } from './vendor/core.js'
@@ -52,6 +53,13 @@ async function runCommand($: EngineInterface, settings: Settings, ctx: CommandCo
       await refreshExclusive($, settings, sync).catch(() => refresh($, settings, { write: false }))
       await openPanel($, settings)
       return { text: panelText(settings.lang).opened }
+    }
+    case 'init': {
+      const path = resolvePath(await $.session.root(), settings.source)
+      if (await $.fs.exists(path)) return { text: s.initExists(path) }
+      await $.fs.write(path, initTemplate(settings.lang))
+      await refreshExclusive($, settings, sync)
+      return { text: s.initCreated(path) }
     }
     case 'coverage': {
       const path = argument !== '' ? resolvePath(await $.session.root(), argument) : ctx.planFilePath
@@ -104,7 +112,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: COMMAND,
       description: 'Blueprint Plan: compila blueprint.yaml e lo dà alla Plan Mode',
-      argumentHint: 'build | inject | check | open | coverage [piano]',
+      argumentHint: 'build | inject | check | open | coverage [piano] | init',
     })
 
     sync.generation += 1
@@ -204,7 +212,8 @@ export const register: Register = (on, options) => {
     $.ui.toast(t.toast(missingIds(missing)))
     const ran = await next(e)
     return ran.deny !== undefined ? ran : { ...ran, context: [...(ran.context ?? []), t.context(missingList(missing))] }
-  })
+    // Se l'hook fallisce: con il dialogo già partito ne ripete l'esito (non lo riapre), altrimenti lo apre.
+  }).catch(($, e, next) => next(e))
 
   on('command.run', { command: COMMAND }, async ($, e) => {
     // L'azione è la prima parola; l'argomento è il resto così com'è, senza le virgolette esterne
@@ -225,5 +234,5 @@ export const register: Register = (on, options) => {
     } catch (err) {
       return { text: strings(settings.lang).failed(err instanceof Error ? err.message : String(err)) }
     }
-  })
+  }).catch(() => ({ text: strings(settings.lang).failed(strings(settings.lang).internalError) }))
 }

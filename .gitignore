@@ -2,3 +2,7 @@ node_modules/
 dist/
 .claude-plugin/types/
 .vendor-build/
+
+# Blueprint di prova nella radice (copia di examples/) e file generati dalla mod
+/blueprint.yaml
+.blueprint/
