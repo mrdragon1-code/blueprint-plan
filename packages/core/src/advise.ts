@@ -3,7 +3,7 @@
 // applicano o che aggiungono errori vengono scartate. Ciò che le regole non sanno scrivere (criteri di
 // accettazione, scomposizione di un epic) è segnalato con `needsClaude`.
 
-import { edit, type EditOp } from './edit.ts';
+import { edit, type EditError, type EditOp } from './edit.ts';
 import { parse } from './parse.ts';
 import { priorityRank, walk, type Blueprint, type BlueprintNode, type Priority, type Status } from './schema.ts';
 import { dependencyCycles, validate } from './validate.ts';
@@ -52,12 +52,13 @@ export interface AdviceResult {
 const PRIORITY: Record<Priority, string> = { must: 'Must', should: 'Should', could: 'Could', wont: "Won't" };
 const STATUS: Record<Status, string> = { idea: 'idea', agreed: 'concordato', done: 'fatto' };
 
-interface Counts {
+export interface Counts {
   errors: number;
   warnings: number;
 }
 
-function counts(source: string): Counts | undefined {
+/** Errori e avvisi di un sorgente; `undefined` se lo YAML non si legge. */
+export function counts(source: string): Counts | undefined {
   const parsed = parse(source);
   if (!parsed.blueprint) return undefined;
   const all = [...parsed.diagnostics, ...validate(parsed.blueprint)];
@@ -77,22 +78,47 @@ function touchedIds(op: EditOp): string[] {
   }
 }
 
+/** Gli ID che compaiono più di una volta: una modifica per ID colpirebbe un nodo a caso. */
+export function repeatedIds(blueprint: Blueprint): Set<string> {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  walk(blueprint.nodes, (node) => {
+    if (seen.has(node.id)) repeated.add(node.id);
+    seen.add(node.id);
+  });
+  return repeated;
+}
+
+export type TryResult =
+  | { ok: true; source: string; errors: number; warnings: number }
+  | { ok: false; reason: 'repeated-id'; id: string }
+  | { ok: false; reason: 'not-applicable'; error: EditError }
+  | { ok: false; reason: 'no-change' | 'more-errors' };
+
 /**
- * Applica le modifiche in ordine. Fallisce se una tocca un ID ripetuto (colpirebbe un nodo a caso),
+ * Applica le modifiche in ordine, senza scrivere nulla. Fallisce se una tocca un ID ripetuto,
  * se non si applica, se non cambia nulla o se aggiunge errori.
  */
-function simulate(source: string, label: string, ops: EditOp[], before: Counts, repeated: Set<string>): AdviceOption | undefined {
-  if (ops.some((op) => touchedIds(op).some((id) => repeated.has(id)))) return undefined;
+export function tryOps(source: string, ops: EditOp[], before: Counts, repeated: ReadonlySet<string>): TryResult {
+  for (const op of ops) {
+    const id = touchedIds(op).find((t) => repeated.has(t));
+    if (id !== undefined) return { ok: false, reason: 'repeated-id', id };
+  }
   let current = source;
   for (const op of ops) {
     const result = edit(current, op);
-    if (!result.ok) return undefined;
+    if (!result.ok) return { ok: false, reason: 'not-applicable', error: result.error };
     current = result.source;
   }
-  if (current === source) return undefined;
+  if (current === source) return { ok: false, reason: 'no-change' };
   const after = counts(current);
-  if (!after || after.errors > before.errors) return undefined;
-  return { label, ops, source: current, ...after };
+  if (!after || after.errors > before.errors) return { ok: false, reason: 'more-errors' };
+  return { ok: true, source: current, ...after };
+}
+
+function simulate(source: string, label: string, ops: EditOp[], before: Counts, repeated: ReadonlySet<string>): AdviceOption | undefined {
+  const result = tryOps(source, ops, before, repeated);
+  return result.ok ? { label, ops, source: result.source, errors: result.errors, warnings: result.warnings } : undefined;
 }
 
 interface Located {
@@ -111,11 +137,10 @@ export function advise(source: string): AdviceResult {
   const blueprint = parsed.blueprint;
 
   const byId = new Map<string, Located>();
-  const repeated = new Set<string>();
   walk(blueprint.nodes, (node, _path, ancestors) => {
-    if (byId.has(node.id)) repeated.add(node.id);
-    else byId.set(node.id, { node, ancestors });
+    if (!byId.has(node.id)) byId.set(node.id, { node, ancestors });
   });
+  const repeated = repeatedIds(blueprint);
 
   const advice: Advice[] = [];
   const add = (item: Omit<Advice, 'id' | 'options' | 'needsClaude'>, options: (AdviceOption | undefined)[], needsClaude = false) => {

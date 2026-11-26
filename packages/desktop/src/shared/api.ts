@@ -1,5 +1,7 @@
 // Contratto tra il processo principale e il renderer: canali IPC e tipi scambiati.
 
+import type { ClaudeRequest } from '@blueprint-plan/core'
+
 /** Il blueprint aperto, così com'è su disco. */
 export interface OpenedFile {
   path: string
@@ -37,6 +39,12 @@ export interface PlanFile {
   text: string
 }
 
+export type ClaudeResult =
+  /** `output` è il JSON grezzo dello schema: il renderer lo controlla con il core sul testo attuale. */
+  | { kind: 'ok'; output: unknown; costUsd?: number; seconds?: number }
+  | { kind: 'error'; message: string }
+  | { kind: 'cancelled' }
+
 export interface BlueprintApi {
   /** Mostra il dialogo di apertura. `null` se l'utente annulla. */
   openDialog(): Promise<OpenedFile | null>
@@ -64,6 +72,12 @@ export interface BlueprintApi {
   readPlan(path: string): Promise<PlanFile | null>
   /** Mostra il dialogo per scegliere un piano. `null` se l'utente annulla. */
   choosePlan(): Promise<PlanFile | null>
+  /** Chiede a Claude Code (con il login dell'utente, senza strumenti) le proposte per il blueprint. Una alla volta. */
+  askClaude(request: ClaudeRequest): Promise<ClaudeResult>
+  /** Interrompe la richiesta a Claude in corso, se c'è. */
+  cancelClaude(): void
+  /** Copia un testo negli appunti. */
+  copyText(text: string): void
   /** Ascolta i cambiamenti del file su disco. Restituisce la funzione che smette di ascoltare. */
   onFileEvent(listener: (event: FileEvent) => void): () => void
 }
@@ -80,4 +94,7 @@ export const CHANNELS = {
   listPlans: 'plans:list',
   readPlan: 'plans:read',
   choosePlan: 'plans:choose',
+  askClaude: 'claude:ask',
+  cancelClaude: 'claude:cancel',
+  copyText: 'clipboard:write',
 } as const

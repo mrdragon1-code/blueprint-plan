@@ -1,7 +1,8 @@
 // Calcola le proposte dell'assistente fuori dal thread dell'interfaccia: su blueprint grandi
 // le simulazioni durano più di un secondo e la digitazione non deve fermarsi.
+// Controlla qui anche la risposta di Claude, che passa dalle stesse simulazioni.
 
-import { advise } from '@blueprint-plan/core'
+import { advise, checkClaudeAnswer } from '@blueprint-plan/core'
 
 import type { AdviceRequest, AdviceResponse } from './useAdvice'
 
@@ -12,6 +13,11 @@ const scope = self as unknown as {
 }
 
 scope.onmessage = event => {
-  const { id, text } = event.data
-  scope.postMessage({ id, text, result: advise(text) })
+  const { id, text, claude } = event.data
+  scope.postMessage({
+    id,
+    text,
+    result: advise(text),
+    ...(claude !== undefined ? { claude: checkClaudeAnswer(claude.output, text) } : {}),
+  })
 }

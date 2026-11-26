@@ -16,13 +16,16 @@ interface CoverageViewProps {
   plan: PlanSource | undefined
   onPlan(plan: PlanSource | undefined): void
   onSelect(id: string): void
+  /** Chiede a Claude come migliorare il piano; `missing` sono i Must che non cita, come «ID: titolo». */
+  onAskClaude(planText: string, missing: string[]): void
+  claudeBusy: boolean
 }
 
 const TEXT = '__text'
 const when = (ms: number) => new Date(ms).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })
 
 /** Quali Must del blueprint il piano cita per ID, con la stessa regola del controllo della mod. */
-export function CoverageView({ blueprint, plan, onPlan, onSelect }: CoverageViewProps) {
+export function CoverageView({ blueprint, plan, onPlan, onSelect, onAskClaude, claudeBusy }: CoverageViewProps) {
   const [plans, setPlans] = useState<PlanInfo[]>()
   const [error, setError] = useState<string>()
 
@@ -145,7 +148,9 @@ export function CoverageView({ blueprint, plan, onPlan, onSelect }: CoverageView
         </div>
       )}
 
-      {plan !== undefined && <CoverageResult blueprint={blueprint} text={plan.text} onSelect={onSelect} />}
+      {plan !== undefined && (
+        <CoverageResult blueprint={blueprint} text={plan.text} onSelect={onSelect} onAskClaude={onAskClaude} claudeBusy={claudeBusy} />
+      )}
     </div>
   )
 }
@@ -154,9 +159,11 @@ interface CoverageResultProps {
   blueprint: Blueprint | undefined
   text: string
   onSelect(id: string): void
+  onAskClaude(planText: string, missing: string[]): void
+  claudeBusy: boolean
 }
 
-function CoverageResult({ blueprint, text, onSelect }: CoverageResultProps) {
+function CoverageResult({ blueprint, text, onSelect, onAskClaude, claudeBusy }: CoverageResultProps) {
   const result = useMemo(() => (blueprint && text.trim() !== '' ? coverage(blueprint, text) : undefined), [blueprint, text])
   if (!blueprint) return <p className="muted">Lo YAML non si legge: correggilo per calcolare la copertura.</p>
   if (!result) return <p className="muted">Il piano è vuoto.</p>
@@ -187,6 +194,18 @@ function CoverageResult({ blueprint, text, onSelect }: CoverageResultProps) {
           <ItemList items={result.covered} onSelect={onSelect} />
         </details>
       )}
+      <div className="coverage-claude">
+        <button
+          type="button"
+          className="button"
+          disabled={claudeBusy}
+          title={claudeBusy ? 'Claude sta già lavorando a una richiesta' : undefined}
+          onClick={() => onAskClaude(text, result.missing.map(m => `${m.id}: ${m.title}`))}
+        >
+          Chiedi a Claude come migliorare il piano
+        </button>
+        <span className="muted small">Le risposte compaiono nella scheda Assistente.</span>
+      </div>
       <p className="muted small">
         Contano i Must ancora da fare, senza domande e decisioni. Un Must con figli Must conta attraverso i figli. Un ID vale solo
         scritto intero: CORE non copre CORE.LOGIN.

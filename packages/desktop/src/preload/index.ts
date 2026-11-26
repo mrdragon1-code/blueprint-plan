@@ -21,6 +21,9 @@ const api: BlueprintApi = {
   listPlans: () => ipcRenderer.invoke(CHANNELS.listPlans),
   readPlan: path => ipcRenderer.invoke(CHANNELS.readPlan, path),
   choosePlan: () => ipcRenderer.invoke(CHANNELS.choosePlan),
+  askClaude: request => ipcRenderer.invoke(CHANNELS.askClaude, request),
+  cancelClaude: () => ipcRenderer.send(CHANNELS.cancelClaude),
+  copyText: text => ipcRenderer.send(CHANNELS.copyText, text),
   onFileEvent: listener => {
     // L'evento IPC non arriva al renderer: passa solo il dato.
     const handler = (_event: IpcRendererEvent, event: FileEvent) => listener(event)

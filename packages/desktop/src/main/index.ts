@@ -1,9 +1,12 @@
 // Processo principale: la finestra, i dialoghi e l'accesso ai file. Il renderer non tocca il disco.
 
-import { app, BrowserWindow, dialog, ipcMain, session, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, session, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { join, resolve } from 'node:path'
 
-import { CHANNELS, type FileEvent, type OpenedFile, type SaveResult } from '../shared/api'
+import { CLAUDE_SCHEMA, CLAUDE_SYSTEM, MAX_REQUEST_CHARS, claudePrompt, type ClaudeRequest } from '@blueprint-plan/core'
+
+import { CHANNELS, type ClaudeResult, type FileEvent, type OpenedFile, type SaveResult } from '../shared/api'
+import { askClaude } from './claude'
 import { readBlueprint, saveBlueprint } from './files'
 import { listPlans, plansDir, readPlan } from './plans'
 import { loadSettings, saveSettings } from './settings'
@@ -17,6 +20,28 @@ let win: BrowserWindow | undefined
 /** Il file aperto: il renderer può salvare solo qui, non dove vuole. */
 let current: { path: string; watcher: FileWatcher } | undefined
 let dirty = false
+/** La richiesta a Claude in corso: una alla volta, annullabile. */
+let claudeRun: AbortController | undefined
+
+const isStringList = (v: unknown): v is string[] => Array.isArray(v) && v.every(s => typeof s === 'string')
+
+/** Controlla la forma di una richiesta del renderer: è l'unico modo in cui un testo arriva a Claude. */
+function toClaudeRequest(value: unknown): ClaudeRequest | string {
+  if (typeof value !== 'object' || value === null) return 'Richiesta non valida.'
+  const r = value as Record<string, unknown>
+  if ((r['task'] !== 'structure' && r['task'] !== 'plan') || typeof r['source'] !== 'string' || !isStringList(r['focus'])) {
+    return 'Richiesta non valida.'
+  }
+  if (r['planText'] !== undefined && typeof r['planText'] !== 'string') return 'Richiesta non valida.'
+  if (r['missing'] !== undefined && !isStringList(r['missing'])) return 'Richiesta non valida.'
+  const request: ClaudeRequest = { task: r['task'], source: r['source'], focus: r['focus'] }
+  if (typeof r['planText'] === 'string') request.planText = r['planText']
+  if (r['missing'] !== undefined) request.missing = r['missing']
+  const size = request.source.length + (request.planText?.length ?? 0) + request.focus.join('').length
+  if (size > MAX_REQUEST_CHARS) return 'Il blueprint e il piano sono troppo lunghi per una richiesta a Claude.'
+  return request
+}
+
 /** I piani che il renderer può leggere: quelli elencati e quelli scelti dall'utente nel dialogo. */
 const allowedPlans = new Set<string>()
 /** Un blueprint chiesto da una seconda istanza, in attesa che il renderer lo apra. */
@@ -85,6 +110,8 @@ function createWindow(): BrowserWindow {
     )
   })
   window.on('closed', () => {
+    claudeRun?.abort()
+    claudeRun = undefined
     current?.watcher.close()
     current = undefined
     win = undefined
@@ -194,6 +221,33 @@ function registerIpc() {
     allowedPlans.add(path)
     // Se non si legge, l'errore arriva al renderer, che lo mostra.
     return readPlan(path)
+  })
+
+  ipcMain.handle(CHANNELS.askClaude, async (event, value: unknown): Promise<ClaudeResult> => {
+    if (!trusted(event)) return { kind: 'error', message: 'Richiesta non autorizzata.' }
+    const request = toClaudeRequest(value)
+    if (typeof request === 'string') return { kind: 'error', message: request }
+    if (claudeRun) return { kind: 'error', message: 'Claude sta già lavorando a una richiesta: attendi o annullala.' }
+    const run = new AbortController()
+    claudeRun = run
+    try {
+      return await askClaude(claudePrompt(request), CLAUDE_SYSTEM, CLAUDE_SCHEMA, run.signal)
+    } finally {
+      if (claudeRun === run) claudeRun = undefined
+    }
+  })
+
+  // Gli appunti dal processo principale: dal renderer servirebbero un permesso e la finestra in primo piano.
+  ipcMain.on(CHANNELS.copyText, (event, value: unknown) => {
+    // Un limite largo: i suggerimenti di Claude sono pochi KB.
+    if (trusted(event) && typeof value === 'string' && value.length <= 1_000_000) clipboard.writeText(value)
+  })
+
+  ipcMain.on(CHANNELS.cancelClaude, event => {
+    if (!trusted(event)) return
+    // Il processo annullato si chiude da solo; intanto una richiesta nuova può già partire.
+    claudeRun?.abort()
+    claudeRun = undefined
   })
 
   ipcMain.handle(CHANNELS.save, async (event, text: unknown, expectedHash: unknown): Promise<SaveResult> => {

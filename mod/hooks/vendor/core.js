@@ -845,14 +845,14 @@ var lineComment = (str, indent, comment) => str.endsWith("\n") ? indentComment(c
 var FOLD_FLOW = "flow";
 var FOLD_BLOCK = "block";
 var FOLD_QUOTED = "quoted";
-function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+function foldFlowLines(text2, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
   if (!lineWidth || lineWidth < 0)
-    return text;
+    return text2;
   if (lineWidth < minContentWidth)
     minContentWidth = 0;
   const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-  if (text.length <= endStep)
-    return text;
+  if (text2.length <= endStep)
+    return text2;
   const folds = [];
   const escapedFolds = {};
   let end = lineWidth - indent.length;
@@ -869,14 +869,14 @@ function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth =
   let escStart = -1;
   let escEnd = -1;
   if (mode === FOLD_BLOCK) {
-    i = consumeMoreIndentedLines(text, i, indent.length);
+    i = consumeMoreIndentedLines(text2, i, indent.length);
     if (i !== -1)
       end = i + endStep;
   }
-  for (let ch; ch = text[i += 1]; ) {
+  for (let ch; ch = text2[i += 1]; ) {
     if (mode === FOLD_QUOTED && ch === "\\") {
       escStart = i;
-      switch (text[i + 1]) {
+      switch (text2[i + 1]) {
         case "x":
           i += 3;
           break;
@@ -893,12 +893,12 @@ function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth =
     }
     if (ch === "\n") {
       if (mode === FOLD_BLOCK)
-        i = consumeMoreIndentedLines(text, i, indent.length);
+        i = consumeMoreIndentedLines(text2, i, indent.length);
       end = i + indent.length + endStep;
       split = void 0;
     } else {
       if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-        const next = text[i + 1];
+        const next = text2[i + 1];
         if (next && next !== " " && next !== "\n" && next !== "	")
           split = i;
       }
@@ -910,12 +910,12 @@ function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth =
         } else if (mode === FOLD_QUOTED) {
           while (prev === " " || prev === "	") {
             prev = ch;
-            ch = text[i += 1];
+            ch = text2[i += 1];
             overflow = true;
           }
           const j = i > escEnd + 1 ? i - 2 : escStart - 1;
           if (escapedFolds[j])
-            return text;
+            return text2;
           folds.push(j);
           escapedFolds[j] = true;
           end = j + endStep;
@@ -930,39 +930,39 @@ function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth =
   if (overflow && onOverflow)
     onOverflow();
   if (folds.length === 0)
-    return text;
+    return text2;
   if (onFold)
     onFold();
-  let res = text.slice(0, folds[0]);
+  let res = text2.slice(0, folds[0]);
   for (let i2 = 0; i2 < folds.length; ++i2) {
     const fold = folds[i2];
-    const end2 = folds[i2 + 1] || text.length;
+    const end2 = folds[i2 + 1] || text2.length;
     if (fold === 0)
       res = `
-${indent}${text.slice(0, end2)}`;
+${indent}${text2.slice(0, end2)}`;
     else {
       if (mode === FOLD_QUOTED && escapedFolds[fold])
-        res += `${text[fold]}\\`;
+        res += `${text2[fold]}\\`;
       res += `
-${indent}${text.slice(fold + 1, end2)}`;
+${indent}${text2.slice(fold + 1, end2)}`;
     }
   }
   return res;
 }
-function consumeMoreIndentedLines(text, i, indent) {
+function consumeMoreIndentedLines(text2, i, indent) {
   let end = i;
   let start = i + 1;
-  let ch = text[start];
+  let ch = text2[start];
   while (ch === " " || ch === "	") {
     if (i < start + indent) {
-      ch = text[++i];
+      ch = text2[++i];
     } else {
       do {
-        ch = text[++i];
+        ch = text2[++i];
       } while (ch && ch !== "\n");
       end = i;
       start = i + 1;
-      ch = text[start];
+      ch = text2[start];
     }
   }
   return end;
@@ -6784,17 +6784,17 @@ var STRINGS = {
 };
 var code = (id) => `\`${id}\``;
 var codes = (ids) => ids.map(code).join(", ");
-function indentContinuation(text, indent) {
-  return text.split("\n").join(`
+function indentContinuation(text2, indent) {
+  return text2.split("\n").join(`
 ${indent}`);
 }
-function quote(text) {
-  return text.split("\n").map((line) => line.trim() === "" ? ">" : `> ${line}`).join("\n");
+function quote(text2) {
+  return text2.split("\n").map((line) => line.trim() === "" ? ">" : `> ${line}`).join("\n");
 }
-function labeled(label, text) {
-  return text.includes("\n") ? `**${label}:**
+function labeled(label, text2) {
+  return text2.includes("\n") ? `**${label}:**
 
-${quote(text)}` : `**${label}:** ${text}`;
+${quote(text2)}` : `**${label}:** ${text2}`;
 }
 function bulletList(items) {
   return items.map((item) => `- ${indentContinuation(item, "  ")}`);
@@ -6982,9 +6982,9 @@ var K = [
   3204031479,
   3329325298
 ];
-function utf8(text) {
+function utf8(text2) {
   const bytes = [];
-  for (const char of text) {
+  for (const char of text2) {
     let cp = char.codePointAt(0);
     if (cp >= 55296 && cp <= 57343) cp = 65533;
     if (cp < 128) bytes.push(cp);
@@ -6994,8 +6994,8 @@ function utf8(text) {
   }
   return bytes;
 }
-function sha256Hex(text) {
-  const data = utf8(text);
+function sha256Hex(text2) {
+  const data = utf8(text2);
   const bitLength = data.length * 8;
   data.push(128);
   while (data.length % 64 !== 56) data.push(0);
@@ -7043,10 +7043,10 @@ function hashSource(source) {
 var isWork = (node) => node.type !== "question" && node.type !== "decision";
 var isMustWork = (node) => node.priority === "must" && isWork(node);
 var descendants = (node) => node.children.flatMap((c) => [c, ...descendants(c)]);
-function citedIds(text) {
+function citedIds(text2) {
   const ids = /* @__PURE__ */ new Set();
-  for (const match of text.matchAll(/[A-Za-z][A-Za-z0-9_.-]*/g)) {
-    const before = text[match.index - 1];
+  for (const match of text2.matchAll(/[A-Za-z][A-Za-z0-9_.-]*/g)) {
+    const before = text2[match.index - 1];
     if (before === "/" || before === "\\") continue;
     const token = match[0];
     const variants = [token, token.replace(/[._-]+$/, "")];
@@ -7221,9 +7221,9 @@ function applyPatch(doc, map2, patch) {
   if (patch.rank === null) map2.delete("rank");
   else if (patch.rank !== void 0) setScalar("rank", patch.rank);
   if (patch.description !== void 0) {
-    const text = patch.description === null ? "" : patch.description.trim();
-    if (text === "") map2.delete("description");
-    else setScalar("description", text);
+    const text2 = patch.description === null ? "" : patch.description.trim();
+    if (text2 === "") map2.delete("description");
+    else setScalar("description", text2);
   }
   if (patch.acceptance !== void 0) setList("acceptance", cleanList(patch.acceptance ?? []), false);
   if (patch.depends_on !== void 0) setList("depends_on", cleanList(patch.depends_on ?? []), true);
@@ -7254,8 +7254,8 @@ function edit(source, op) {
   };
   const isError = (value) => "code" in value;
   const done = (id, changes = { removed: [], references: 0 }) => {
-    const text = doc.toString({ lineWidth: 0, flowCollectionPadding: false });
-    return { ok: true, source: crlf ? text.replace(/\n/g, "\r\n") : text, id, changes };
+    const text2 = doc.toString({ lineWidth: 0, flowCollectionPadding: false });
+    return { ok: true, source: crlf ? text2.replace(/\n/g, "\r\n") : text2, id, changes };
   };
   switch (op.kind) {
     case "add": {
@@ -7393,18 +7393,34 @@ function touchedIds(op) {
       return [op.id];
   }
 }
-function simulate(source, label, ops, before, repeated) {
-  if (ops.some((op) => touchedIds(op).some((id) => repeated.has(id)))) return void 0;
+function repeatedIds(blueprint) {
+  const seen = /* @__PURE__ */ new Set();
+  const repeated = /* @__PURE__ */ new Set();
+  walk(blueprint.nodes, (node) => {
+    if (seen.has(node.id)) repeated.add(node.id);
+    seen.add(node.id);
+  });
+  return repeated;
+}
+function tryOps(source, ops, before, repeated) {
+  for (const op of ops) {
+    const id = touchedIds(op).find((t) => repeated.has(t));
+    if (id !== void 0) return { ok: false, reason: "repeated-id", id };
+  }
   let current = source;
   for (const op of ops) {
     const result = edit(current, op);
-    if (!result.ok) return void 0;
+    if (!result.ok) return { ok: false, reason: "not-applicable", error: result.error };
     current = result.source;
   }
-  if (current === source) return void 0;
+  if (current === source) return { ok: false, reason: "no-change" };
   const after = counts(current);
-  if (!after || after.errors > before.errors) return void 0;
-  return { label, ops, source: current, ...after };
+  if (!after || after.errors > before.errors) return { ok: false, reason: "more-errors" };
+  return { ok: true, source: current, ...after };
+}
+function simulate(source, label, ops, before, repeated) {
+  const result = tryOps(source, ops, before, repeated);
+  return result.ok ? { label, ops, source: result.source, errors: result.errors, warnings: result.warnings } : void 0;
 }
 var higher = (a, b) => priorityRank(a) < priorityRank(b);
 function advise(source) {
@@ -7413,11 +7429,10 @@ function advise(source) {
   if (!parsed.blueprint || !before) return { advice: [], errors: 0, warnings: 0 };
   const blueprint = parsed.blueprint;
   const byId = /* @__PURE__ */ new Map();
-  const repeated = /* @__PURE__ */ new Set();
   walk(blueprint.nodes, (node, _path, ancestors) => {
-    if (byId.has(node.id)) repeated.add(node.id);
-    else byId.set(node.id, { node, ancestors });
+    if (!byId.has(node.id)) byId.set(node.id, { node, ancestors });
   });
+  const repeated = repeatedIds(blueprint);
   const advice = [];
   const add = (item, options, needsClaude = false) => {
     const valid = options.filter((o) => o !== void 0);
@@ -7650,6 +7665,212 @@ function contentAdvice(blueprint, add) {
   });
 }
 
+// packages/core/src/claude.ts
+var MAX_REQUEST_CHARS = 2e5;
+var MAX_PROPOSALS = 8;
+var CLAUDE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["proposals", "notes"],
+  properties: {
+    proposals: {
+      type: "array",
+      maxItems: MAX_PROPOSALS,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title", "rationale", "changes"],
+        properties: {
+          title: { type: "string", description: "Cosa fa la proposta, in poche parole, con un verbo." },
+          rationale: { type: "string", description: "Perch\xE9 serve, in una o due frasi." },
+          changes: {
+            type: "array",
+            minItems: 1,
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["action", "id"],
+              properties: {
+                action: { enum: ["update", "add_child"] },
+                id: {
+                  type: "string",
+                  description: "update: ID del nodo da modificare. add_child: ID del genitore, o stringa vuota per la radice."
+                },
+                new_id: { type: "string", description: "Solo add_child: ID del nodo nuovo, con il prefisso del genitore." },
+                title: { type: "string" },
+                type: { enum: [...NODE_TYPES] },
+                priority: { enum: [...PRIORITIES] },
+                description: { type: "string" },
+                acceptance: { type: "array", items: { type: "string" } },
+                depends_on: { type: "array", items: { type: "string" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    notes: {
+      type: "array",
+      items: { type: "string" },
+      description: "Suggerimenti che non sono modifiche al blueprint, per esempio sul piano."
+    }
+  }
+};
+var CLAUDE_SYSTEM = `Lavori dentro Blueprint Plan, un editor di requisiti per la pianificazione del software.
+Ricevi un blueprint.yaml: un albero di nodi con id, type (${NODE_TYPES.join(", ")}), title, priority MoSCoW (${PRIORITIES.join(", ")}; se manca, il nodo eredita quella del genitore), status, description, acceptance (criteri di accettazione), depends_on (ID da cui dipende), children.
+Rispondi solo con l'oggetto JSON dello schema richiesto, senza altro testo.
+Regole:
+- Ogni proposta risolve un solo problema ed \xE8 indipendente dalle altre. Al massimo ${MAX_PROPOSALS} proposte, le pi\xF9 utili per prime.
+- "update" modifica un nodo esistente: scrivi solo i campi che cambiano. Una lista (acceptance, depends_on) sostituisce quella che c'era.
+- "add_child" aggiunge un nodo sotto un genitore esistente: dai title, type e un new_id che non esiste ancora, nella forma GENITORE.NOME (lettere maiuscole, cifre, . _ -).
+- Usa solo ID che esistono nel blueprint, oppure i new_id delle proposte.
+- I criteri di accettazione sono verificabili da chi prova il software: uno per voce, un comportamento osservabile, senza "dovrebbe".
+- Non cambiare priorit\xE0 o tipi senza spiegarlo in rationale. Non proporre eliminazioni.
+- Scrivi in italiano, in modo concreto e breve.`;
+function claudePrompt(request) {
+  const focus = request.focus.length > 0 ? `Problemi che le regole locali hanno trovato ma non sanno risolvere:
+${request.focus.map((f) => `- ${f}`).join("\n")}
+
+` : "";
+  const blueprint = `<blueprint>
+${request.source}
+</blueprint>`;
+  if (request.task === "structure") {
+    return `Compito: completa e migliora il blueprint dove le regole locali non bastano.
+Prima i problemi elencati (criteri di accettazione mancanti, epic da scomporre in funzioni o requisiti), poi, se ne vedi, requisiti ambigui o mancanti rispetto alla visione del progetto.
+In notes metti eventuali osservazioni che non si traducono in modifiche.
+
+${focus}${blueprint}`;
+  }
+  const missing = request.missing && request.missing.length > 0 ? `Must del blueprint che il piano non cita:
+${request.missing.map((m) => `- ${m}`).join("\n")}
+
+` : "Il piano cita tutti i Must del blueprint.\n\n";
+  return `Compito: il piano qui sotto deve realizzare il blueprint. Valutalo e aiuta a migliorarlo.
+In notes scrivi i suggerimenti per il piano, uno per voce, citando gli ID dei requisiti: Must non coperti, passi vaghi, ordine che non rispetta depends_on, scelte architetturali senza motivazione, rischi.
+Nelle proposte metti solo modifiche al blueprint che renderebbero il piano migliore (per esempio criteri di accettazione mancanti o requisiti ambigui).
+
+${missing}${focus}${blueprint}
+
+<piano>
+${request.planText ?? ""}
+</piano>`;
+}
+var isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var text = (v) => typeof v === "string" && v.trim() !== "" ? v.trim() : void 0;
+var texts = (v) => Array.isArray(v) && v.every((s) => typeof s === "string") ? v.map((s) => s.trim()).filter((s) => s !== "") : void 0;
+function toOp(raw) {
+  if (!isObject(raw)) return "una modifica non ha la forma attesa";
+  const change = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== null));
+  const id = typeof change["id"] === "string" ? change["id"].trim() : void 0;
+  if (id === void 0) return "una modifica non dice quale nodo tocca";
+  const type = change["type"];
+  const priority = change["priority"];
+  if (type !== void 0 && !NODE_TYPES.includes(type)) return `tipo sconosciuto: ${String(type)}`;
+  if (priority !== void 0 && !PRIORITIES.includes(priority)) return `priorit\xE0 sconosciuta: ${String(priority)}`;
+  const fields = {};
+  const title = text(change["title"]);
+  const description = text(change["description"]);
+  const acceptance = texts(change["acceptance"]);
+  const dependsOn = texts(change["depends_on"]);
+  if (change["acceptance"] !== void 0 && acceptance === void 0) return "i criteri di accettazione non sono una lista di testi";
+  if (change["depends_on"] !== void 0 && dependsOn === void 0) return "le dipendenze non sono una lista di ID";
+  if (title !== void 0) fields.title = title;
+  if (type !== void 0) fields.type = type;
+  if (priority !== void 0) fields.priority = priority;
+  if (description !== void 0) fields.description = description;
+  if (acceptance !== void 0) fields.acceptance = acceptance.length > 0 ? acceptance : null;
+  if (dependsOn !== void 0) fields.depends_on = dependsOn.length > 0 ? dependsOn : null;
+  if (change["action"] === "update") {
+    if (id === "") return "una modifica non dice quale nodo tocca";
+    if (Object.keys(fields).length === 0) return `la modifica di ${id} non cambia nessun campo`;
+    return { kind: "update", id, patch: fields };
+  }
+  if (change["action"] === "add_child") {
+    if (fields.title === void 0) return "un nodo nuovo non ha il titolo";
+    const node = { ...fields, type: fields.type ?? "requirement", title: fields.title };
+    const newId = text(change["new_id"]);
+    if (newId !== void 0) node.id = newId;
+    return id === "" ? { kind: "add", node } : { kind: "add", parentId: id, node };
+  }
+  return `azione sconosciuta: ${String(change["action"])}`;
+}
+function reasonOf(result) {
+  switch (result.reason) {
+    case "repeated-id":
+      return `tocca ${result.id}, un ID ripetuto nel blueprint`;
+    case "no-change":
+      return "\xE8 gi\xE0 nel blueprint (applicata, o uguale a com\u2019era)";
+    case "more-errors":
+      return "aggiungerebbe errori al blueprint";
+    case "not-applicable": {
+      const subject = result.error.subject ?? "";
+      switch (result.error.code) {
+        case "not-found":
+          return `il nodo ${subject} non esiste`;
+        case "duplicate-id":
+          return `l'ID ${subject} \xE8 gi\xE0 usato`;
+        case "invalid-id":
+          return `\xAB${subject}\xBB non \xE8 un ID valido`;
+        case "unknown-dependency":
+          return `dipende da ${subject}, che non esiste`;
+        default:
+          return `non si applica (${result.error.code}${subject ? `: ${subject}` : ""})`;
+      }
+    }
+  }
+}
+function checkClaudeAnswer(output, source) {
+  const answer = { proposals: [], notes: [], rejected: [] };
+  if (!isObject(output)) {
+    answer.rejected.push({ label: "Risposta", reason: "Claude non ha risposto nel formato atteso" });
+    return answer;
+  }
+  answer.notes = texts(output["notes"]) ?? [];
+  const parsed = parse2(source);
+  const before = counts(source);
+  const list = Array.isArray(output["proposals"]) ? output["proposals"] : [];
+  if (!parsed.blueprint || !before) {
+    for (const p of list) answer.rejected.push({ label: isObject(p) && text(p["title"]) || "Proposta", reason: "lo YAML non si legge" });
+    return answer;
+  }
+  const repeated = repeatedIds(parsed.blueprint);
+  list.slice(MAX_PROPOSALS).forEach((p, i) => {
+    const label = isObject(p) && text(p["title"]) || `Proposta ${MAX_PROPOSALS + i + 1}`;
+    answer.rejected.push({ label, reason: `oltre il limite di ${MAX_PROPOSALS} proposte per risposta` });
+  });
+  list.slice(0, MAX_PROPOSALS).forEach((p, i) => {
+    const label = isObject(p) && text(p["title"]) || `Proposta ${i + 1}`;
+    if (!isObject(p) || !Array.isArray(p["changes"]) || p["changes"].length === 0) {
+      answer.rejected.push({ label, reason: "non contiene modifiche" });
+      return;
+    }
+    const ops = [];
+    for (const change of p["changes"]) {
+      const op = toOp(change);
+      if (typeof op === "string") {
+        answer.rejected.push({ label, reason: op });
+        return;
+      }
+      ops.push(op);
+    }
+    const result = tryOps(source, ops, before, repeated);
+    if (!result.ok) {
+      answer.rejected.push({ label, reason: reasonOf(result) });
+      return;
+    }
+    answer.proposals.push({
+      label,
+      rationale: text(p["rationale"]) ?? "",
+      ops,
+      source: result.source,
+      errors: result.errors,
+      warnings: result.warnings
+    });
+  });
+  return answer;
+}
+
 // packages/core/src/architecture.ts
 var STRINGS2 = {
   it: {
@@ -7764,17 +7985,22 @@ function compile(source, options = {}) {
   };
 }
 export {
+  CLAUDE_SCHEMA,
+  CLAUDE_SYSTEM,
   DEFAULT_LANG,
   DEFAULT_PRIORITY,
   DEFAULT_STATUS,
   HASH_MARKER,
   ID_PATTERN,
+  MAX_REQUEST_CHARS,
   NODE_TYPES,
   PRIORITIES,
   SCHEMA_VERSION,
   STATUSES,
   advise,
+  checkClaudeAnswer,
   citedIds,
+  claudePrompt,
   compile,
   coverage,
   dependencyCycles,

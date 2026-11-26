@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import type { Advice, AdviceOption, AdviceResult } from '@blueprint-plan/core'
 
@@ -14,13 +14,15 @@ interface AssistantViewProps {
   /** Applica la correzione calcolata su `basis` come un solo passo annullabile; restituisce l'errore, se c'è. */
   onApply(option: AdviceOption, basis: string): string | undefined
   onSelect(id: string): void
+  /** In cima alla vista: la sezione di Claude. */
+  top?: ReactNode
 }
 
 /**
  * L'assistente a regole locali: correzioni di priorità e struttura da applicare con un clic,
  * contenuti che le regole non sanno scrivere, cose da sapere.
  */
-export function AssistantView({ result, text, updating, editable, onApply, onSelect }: AssistantViewProps) {
+export function AssistantView({ result, text, updating, editable, onApply, onSelect, top }: AssistantViewProps) {
   const fixes = result.advice.filter(a => a.options.length > 0)
   const toWrite = result.advice.filter(a => a.options.length === 0 && a.needsClaude)
   const notes = result.advice.filter(a => a.options.length === 0 && !a.needsClaude)
@@ -28,6 +30,7 @@ export function AssistantView({ result, text, updating, editable, onApply, onSel
   if (result.advice.length === 0) {
     return (
       <div className="assistant">
+        {top}
         <div className="empty">
           <p>Nessun suggerimento: priorità e struttura sono coerenti.</p>
           <p className="muted">L'assistente ricontrolla il blueprint a ogni modifica.</p>
@@ -39,6 +42,7 @@ export function AssistantView({ result, text, updating, editable, onApply, onSel
   const props = { result, text, updating, editable, onApply, onSelect }
   return (
     <div className="assistant">
+      {top}
       {updating && (
         <p className="muted small" role="status">
           Aggiornamento dei suggerimenti…
@@ -82,11 +86,20 @@ function AdviceGroup({ title, hint, items, ...props }: AdviceGroupProps) {
   )
 }
 
-interface AdviceCardProps extends AssistantViewProps {
-  advice: Advice
+/** Ciò che una scheda mostra: un problema (o il perché di una proposta), i nodi coinvolti, le correzioni. */
+export type CardItem = Pick<Advice, 'message' | 'nodeIds' | 'options'>
+
+interface AdviceCardProps {
+  advice: CardItem
+  result: Pick<AdviceResult, 'errors' | 'warnings'>
+  text: string
+  updating: boolean
+  editable: boolean
+  onApply(option: AdviceOption, basis: string): string | undefined
+  onSelect(id: string): void
 }
 
-function AdviceCard({ advice, result, text, updating, editable, onApply, onSelect }: AdviceCardProps) {
+export function AdviceCard({ advice, result, text, updating, editable, onApply, onSelect }: AdviceCardProps) {
   // L'anteprima aperta segue l'opzione per nome: con le proposte ricalcolate l'ordine può cambiare.
   const [preview, setPreview] = useState<string>()
   const [error, setError] = useState<string>()
@@ -146,7 +159,7 @@ function AdviceCard({ advice, result, text, updating, editable, onApply, onSelec
 const delta = (after: number, before: number) => (after === before ? '' : ` (${after > before ? '+' : '−'}${Math.abs(after - before)})`)
 
 /** Errori e avvisi dopo la correzione, con la differenza da adesso; se ne aggiunge, lo dice. */
-function effect(option: AdviceOption, result: AdviceResult): string {
+function effect(option: AdviceOption, result: Pick<AdviceResult, 'errors' | 'warnings'>): string {
   const errors = `${option.errors} ${option.errors === 1 ? 'errore' : 'errori'}${delta(option.errors, result.errors)}`
   const warnings = `${option.warnings} ${option.warnings === 1 ? 'avviso' : 'avvisi'}${delta(option.warnings, result.warnings)}`
   const more = option.warnings > result.warnings ? ': risolve questo, ma crea un avviso da sistemare dopo' : ''

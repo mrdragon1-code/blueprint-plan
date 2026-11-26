@@ -187,3 +187,39 @@ export function AddNode({ placement, initialType, suggestId, onAdd, onCancel }: 
     </Modal>
   )
 }
+
+interface ConfirmClaudeProps {
+  /** Vero se insieme al blueprint parte anche il testo del piano. */
+  withPlan: boolean
+  onConfirm(): void
+  onCancel(): void
+}
+
+/** La prima volta, prima di mandare qualcosa a Claude: cosa parte, con quale account, cosa può fare. */
+export function ConfirmClaude({ withPlan, onConfirm, onCancel }: ConfirmClaudeProps) {
+  return (
+    <Modal title="Inviare il blueprint a Claude?" onClose={onCancel}>
+      <p>
+        Claude riceve il testo del blueprint{withPlan ? ' e quello del piano' : ''} e risponde con delle proposte. La richiesta usa il
+        tuo account di Claude Code e conta nei tuoi limiti d'uso.
+      </p>
+      <p>
+        Claude non può leggere altri file né modificare nulla: le sue proposte compaiono nella scheda Assistente e si applicano solo
+        quando le confermi.
+      </p>
+      <p className="muted">
+        {withPlan
+          ? 'Questa domanda non comparirà più, né per il piano né per il solo blueprint.'
+          : 'Questa domanda non comparirà più per il blueprint; per un piano te lo chiederò di nuovo.'}
+      </p>
+      <div className="modal-actions">
+        <button type="button" className="button" autoFocus onClick={onCancel}>
+          Annulla
+        </button>
+        <button type="button" className="button primary" onClick={onConfirm}>
+          Invia a Claude
+        </button>
+      </div>
+    </Modal>
+  )
+}

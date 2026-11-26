@@ -6,6 +6,7 @@ export { validate, dependencyOrder, dependencyCycles, type DependencyOrder } fro
 export { render, hashSource, extractSourceHash, safeSourcePath, HASH_MARKER, type RenderOptions } from './render.ts';
 export { coverage, citedIds, type Coverage, type CoverageItem } from './coverage.ts';
 export { advise, siblingOrder, type Advice, type AdviceOption, type AdviceResult, type AdviceRule } from './advise.ts';
+export { CLAUDE_SCHEMA, CLAUDE_SYSTEM, MAX_REQUEST_CHARS, checkClaudeAnswer, claudePrompt, type ClaudeAnswer, type ClaudeProposal, type ClaudeRejected, type ClaudeRequest, type ClaudeTask, } from './claude.ts';
 export { renderArchitecture, type ArchitectureOptions } from './architecture.ts';
 export { edit, suggestId, type EditChanges, type EditError, type EditErrorCode, type EditOp, type EditResult, type MoveDirection, type NewNode, type NodePatch, } from './edit.ts';
 export interface CompileResult {

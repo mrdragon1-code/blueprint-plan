@@ -26,6 +26,10 @@ export function Help({ onClose }: HelpProps) {
             <li>Apri il blueprint.yaml del progetto: l'app lo riapre da sola al prossimo avvio.</li>
             <li>Seleziona un nodo nell'albero e modificalo nel form; aggiungi, sposta ed elimina dalla barra sopra l'albero.</li>
             <li>Controlla i problemi in basso e la scheda Assistente, che propone come correggere priorità e struttura; l'anteprima mostra il Markdown che riceverà la Plan Mode.</li>
+            <li>
+              Per ciò che le regole non sanno scrivere (criteri di accettazione, epic da scomporre) chiedi a Claude dalla scheda
+              Assistente; per migliorare un piano, dalla scheda Copertura. Le sue proposte si applicano solo con un clic.
+            </li>
             <li>Salva con Ctrl+S. Se il file cambia su disco (un editor, Claude Code), l'app te lo dice prima di sovrascrivere.</li>
           </ol>
         </section>

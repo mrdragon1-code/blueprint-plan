@@ -1,12 +1,13 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
-import { compile, edit, suggestId, type AdviceOption, type Blueprint, type Diagnostic, type EditOp, type MoveDirection } from '@blueprint-plan/core'
+import { compile, edit, suggestId, type AdviceOption, type Blueprint, type ClaudeRequest, type ClaudeTask, type Diagnostic, type EditOp, type MoveDirection } from '@blueprint-plan/core'
 
-import type { OpenedFile } from '../shared/api'
+import type { ClaudeResult, OpenedFile } from '../shared/api'
 import { EMPTY_DOC, docReducer, isDirty, type DocAction, type DocState } from './model/document'
 import { deleteImpact, findNode, issueCounts, mustCount, newNodeType, selectionAfterDelete, visibleRows } from './model/tree'
 import { OPEN_FAILED, SAVE_FAILED, editErrorText } from './text'
-import { AddNode, ConfirmDelete, type AddRequest } from './views/Dialogs'
+import { ClaudeSection, type ClaudeState } from './views/ClaudeSection'
+import { AddNode, ConfirmClaude, ConfirmDelete, type AddRequest } from './views/Dialogs'
 import { useAdvice } from './useAdvice'
 import { AssistantView } from './views/AssistantView'
 import { CoverageView, type PlanSource } from './views/CoverageView'
@@ -22,6 +23,24 @@ const api = window.blueprint
 
 type Tab = 'preview' | 'assistant' | 'map' | 'coverage' | 'yaml'
 type Message = { tone: 'error' | 'info'; text: string }
+
+/** Una richiesta a Claude in attesa del consenso, o appena partita. */
+interface ClaudeAsk {
+  task: ClaudeTask
+  planText?: string
+  missing?: string[]
+}
+
+/**
+ * Il consenso a mandare testi a Claude si chiede una volta per tipo: il blueprint, e il blueprint con il piano.
+ * Chi ha già acconsentito per il piano ha acconsentito anche per il solo blueprint.
+ */
+const CONSENT_KEY: Record<ClaudeTask, string> = {
+  structure: 'blueprint-plan.claude-consent.blueprint',
+  plan: 'blueprint-plan.claude-consent.plan',
+}
+const hasConsent = (task: ClaudeTask) =>
+  localStorage.getItem(CONSENT_KEY.plan) === 'yes' || (task === 'structure' && localStorage.getItem(CONSENT_KEY.structure) === 'yes')
 
 /**
  * Vero se il tasto arriva da un campo del form, che ha già il suo Annulla. L'editor YAML no:
@@ -46,6 +65,10 @@ export function App() {
   const [saveRequest, setSaveRequest] = useState(0)
   const [helpOpen, setHelpOpen] = useState(false)
   const [plan, setPlan] = useState<PlanSource>()
+  const [claude, setClaude] = useState<ClaudeState>({ status: 'idle' })
+  const [consentFor, setConsentFor] = useState<ClaudeAsk>()
+  /** Cresce a ogni richiesta e a ogni annullamento: vale solo la risposta della richiesta più recente. */
+  const claudeSeq = useRef(0)
 
   // Le azioni leggono sempre lo stato più recente, anche da gestori creati prima.
   const docRef = useRef<DocState>(doc)
@@ -83,7 +106,12 @@ export function App() {
 
   // Le proposte dell'assistente seguono il testo come la compilazione; il conteggio va sulla scheda.
   // Calcolate in un worker: su blueprint grandi durano più di un secondo.
-  const advice = useAdvice(doc.file?.path, text)
+  // La risposta di Claude si ricontrolla nel worker a ogni modifica, come le proposte locali:
+  // resta applicabile anche dopo altre modifiche, e su blueprint grandi la digitazione non si ferma.
+  const claudeOutput = useMemo(() => (claude.status === 'done' ? { output: claude.output } : undefined), [claude])
+  const advice = useAdvice(doc.file?.path, text, claudeOutput)
+  const adviceRef = useRef(advice)
+  adviceRef.current = advice
   const fixCount = advice?.result.advice.filter(a => a.options.length > 0).length ?? 0
   const issues = useMemo(() => issueCounts(diagnostics), [diagnostics])
   const rows = useMemo(() => (blueprint ? visibleRows(blueprint.nodes, collapsed, issues) : []), [blueprint, collapsed, issues])
@@ -111,6 +139,10 @@ export function App() {
   }, [message])
 
   const loaded = useCallback((file: OpenedFile) => {
+    // Le proposte di Claude erano per il file di prima.
+    claudeSeq.current += 1
+    api.cancelClaude()
+    setClaude({ status: 'idle' })
     dispatch({ type: 'opened', file })
     setCollapsed(new Set())
     setTab('preview')
@@ -223,6 +255,57 @@ export function App() {
     act({ type: 'keep-mine' })
     void save(notice.hash)
   }
+
+  /** Manda la richiesta a Claude con il testo attuale; la risposta vale solo se il file è ancora lo stesso. */
+  const runClaude = useCallback(async (ask: ClaudeAsk) => {
+    const file = docRef.current.file?.path
+    if (file === undefined) return
+    const seq = ++claudeSeq.current
+    // I problemi trovati dall'assistente valgono solo se calcolati proprio sul testo che parte.
+    const source = docRef.current.text
+    const known = adviceRef.current?.text === source ? adviceRef.current.result.advice : []
+    const focus = known.filter(a => a.needsClaude).map(a => a.message)
+    const request: ClaudeRequest = {
+      task: ask.task,
+      source,
+      focus,
+      ...(ask.planText !== undefined ? { planText: ask.planText } : {}),
+      ...(ask.missing !== undefined ? { missing: ask.missing } : {}),
+    }
+    setClaude({ status: 'running', task: ask.task })
+    setTab('assistant')
+    const result = await api
+      .askClaude(request)
+      .catch((err: unknown): ClaudeResult => ({ kind: 'error', message: `Claude non ha risposto: ${errorMessage(err)}` }))
+    // Una risposta arrivata dopo un annullamento o dopo una richiesta più nuova non vale più.
+    if (seq !== claudeSeq.current || docRef.current.file?.path !== file) return
+    if (result.kind === 'ok') {
+      setClaude({
+        status: 'done',
+        task: ask.task,
+        output: result.output,
+        ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
+        ...(result.seconds !== undefined ? { seconds: result.seconds } : {}),
+      })
+    } else if (result.kind === 'cancelled') {
+      setClaude({ status: 'idle' })
+    } else {
+      setClaude({ status: 'error', task: ask.task, message: result.message })
+    }
+  }, [])
+
+  const askClaude = useCallback(
+    (ask: ClaudeAsk) => {
+      if (hasConsent(ask.task)) void runClaude(ask)
+      else setConsentFor(ask)
+    },
+    [runClaude],
+  )
+
+  const copy = useCallback((value: string) => {
+    api.copyText(value)
+    setMessage({ tone: 'info', text: 'Copiato negli appunti.' })
+  }, [])
 
   /** Applica una modifica del core al testo attuale. */
   const apply = useCallback((op: EditOp): ApplyResult => {
@@ -486,6 +569,25 @@ export function App() {
                   editable={editable}
                   onApply={applyAdvice}
                   onSelect={setSelectedId}
+                  top={
+                    <ClaudeSection
+                      state={claude}
+                      answer={claude.status === 'done' ? advice.claude : undefined}
+                      text={advice.text}
+                      updating={advice.updating}
+                      editable={editable}
+                      current={advice.result}
+                      onAsk={task => askClaude({ task })}
+                      onCancel={() => {
+                        claudeSeq.current += 1
+                        api.cancelClaude()
+                        setClaude({ status: 'idle' })
+                      }}
+                      onApply={applyAdvice}
+                      onSelect={setSelectedId}
+                      onCopy={copy}
+                    />
+                  }
                 />
               ))}
             {tab === 'map' &&
@@ -502,7 +604,14 @@ export function App() {
                 <p className="empty">Lo YAML non si legge: correggilo per vedere la mappa.</p>
               ))}
             {tab === 'coverage' && (
-              <CoverageView blueprint={compiled?.blueprint} plan={plan} onPlan={setPlan} onSelect={setSelectedId} />
+              <CoverageView
+                blueprint={compiled?.blueprint}
+                plan={plan}
+                onPlan={setPlan}
+                onSelect={setSelectedId}
+                onAskClaude={(planText, missing) => askClaude({ task: 'plan', planText, missing })}
+                claudeBusy={claude.status === 'running'}
+              />
             )}
             {tab === 'yaml' && (
               <YamlEditor text={doc.text} jump={jump} onChange={value => dispatch({ type: 'edit', text: value, tag: 'yaml' })} />
@@ -533,6 +642,19 @@ export function App() {
       )}
 
       {helpOpen && <Help onClose={() => setHelpOpen(false)} />}
+
+      {consentFor && (
+        <ConfirmClaude
+          withPlan={consentFor.task === 'plan'}
+          onCancel={() => setConsentFor(undefined)}
+          onConfirm={() => {
+            localStorage.setItem(CONSENT_KEY[consentFor.task], 'yes')
+            const ask = consentFor
+            setConsentFor(undefined)
+            void runClaude(ask)
+          }}
+        />
+      )}
 
       {deletingNode && blueprint && (
         <ConfirmDelete
