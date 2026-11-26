@@ -100,6 +100,15 @@ function cyclePath(component: string[], { byId, deps }: Index): string[] {
   return [start, start];
 }
 
+/**
+ * I cicli di dipendenze, uno per componente, come percorsi chiusi: `['A', 'B', 'A']`.
+ * Ogni percorso parte dal suo primo nodo in ordine di documento.
+ */
+export function dependencyCycles(blueprint: Blueprint): string[][] {
+  const index = indexNodes(blueprint);
+  return findCycles(index.deps).map((component) => cyclePath(component, index));
+}
+
 export function validate(blueprint: Blueprint): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const index = indexNodes(blueprint);
@@ -135,8 +144,7 @@ export function validate(blueprint: Blueprint): Diagnostic[] {
     });
   }
 
-  for (const component of findCycles(index.deps)) {
-    const cycle = cyclePath(component, index);
+  for (const cycle of dependencyCycles(blueprint)) {
     const start = byId.get(cycle[0]!)!;
     diagnostics.push({
       severity: 'error',

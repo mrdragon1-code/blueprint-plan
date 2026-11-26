@@ -1084,3 +1084,121 @@ details summary {
   font-weight: 600;
   margin-top: 8px;
 }
+
+/* Assistente */
+
+.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 860px;
+  padding: 16px 24px 32px;
+}
+
+.advice-group h3 {
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+
+.advice-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.advice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  font-size: 12px;
+  padding: 1px 8px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--focus);
+}
+
+.advice-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.advice-option-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.option-label {
+  flex: 1;
+  font-weight: 600;
+}
+
+.tag {
+  margin-left: 8px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--p-could);
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+
+.diff {
+  max-height: 280px;
+  overflow: auto;
+  padding: 4px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.diff-line {
+  white-space: pre;
+  padding: 0 8px;
+}
+
+.diff-line.added {
+  background: color-mix(in srgb, var(--p-could) 18%, transparent);
+}
+
+.diff-line.removed {
+  background: color-mix(in srgb, var(--p-must) 18%, transparent);
+}
+
+.diff-mark {
+  display: inline-block;
+  width: 16px;
+  color: var(--muted);
+}
+
+.diff-skip {
+  padding: 2px 8px;
+  color: var(--muted);
+}

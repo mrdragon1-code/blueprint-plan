@@ -25,7 +25,7 @@ export function Help({ onClose }: HelpProps) {
           <ol>
             <li>Apri il blueprint.yaml del progetto: l'app lo riapre da sola al prossimo avvio.</li>
             <li>Seleziona un nodo nell'albero e modificalo nel form; aggiungi, sposta ed elimina dalla barra sopra l'albero.</li>
-            <li>Controlla i problemi in basso e l'anteprima del Markdown che riceverà la Plan Mode.</li>
+            <li>Controlla i problemi in basso e la scheda Assistente, che propone come correggere priorità e struttura; l'anteprima mostra il Markdown che riceverà la Plan Mode.</li>
             <li>Salva con Ctrl+S. Se il file cambia su disco (un editor, Claude Code), l'app te lo dice prima di sovrascrivere.</li>
           </ol>
         </section>

@@ -45,7 +45,9 @@ export function editErrorText(error: EditError): string {
         ? 'Il titolo non può essere vuoto.'
         : s === 'rank'
           ? "L'ordine deve essere un numero intero da 1 in su, oppure vuoto."
-          : `Valore non valido per ${s ?? 'il campo'}.`
+          : s === 'order'
+            ? 'I nodi da riordinare non corrispondono più al file: riprova.'
+            : `Valore non valido per ${s ?? 'il campo'}.`
     case 'at-edge':
       return 'Il nodo non può spostarsi oltre in quella direzione.'
   }

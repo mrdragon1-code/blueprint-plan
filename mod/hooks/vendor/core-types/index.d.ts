@@ -2,9 +2,10 @@ import { type RenderOptions } from './render.ts';
 import type { Blueprint, Diagnostic } from './schema.ts';
 export * from './schema.ts';
 export { parse, type ParseResult, type SourcePosition } from './parse.ts';
-export { validate, dependencyOrder, type DependencyOrder } from './validate.ts';
+export { validate, dependencyOrder, dependencyCycles, type DependencyOrder } from './validate.ts';
 export { render, hashSource, extractSourceHash, safeSourcePath, HASH_MARKER, type RenderOptions } from './render.ts';
 export { coverage, citedIds, type Coverage, type CoverageItem } from './coverage.ts';
+export { advise, siblingOrder, type Advice, type AdviceOption, type AdviceResult, type AdviceRule } from './advise.ts';
 export { renderArchitecture, type ArchitectureOptions } from './architecture.ts';
 export { edit, suggestId, type EditChanges, type EditError, type EditErrorCode, type EditOp, type EditResult, type MoveDirection, type NewNode, type NodePatch, } from './edit.ts';
 export interface CompileResult {

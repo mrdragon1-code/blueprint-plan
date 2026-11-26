@@ -172,6 +172,29 @@ describe('edit: move', () => {
   });
 });
 
+describe('edit: reorder', () => {
+  it('riordina i figli e porta con sé i commenti', () => {
+    const out = apply(BASE, { kind: 'reorder', parentId: 'CORE', order: ['CORE.LOGOUT', 'CORE.LOGIN'] }).source;
+    expect(ids(out)).toEqual(['CORE', 'CORE.LOGOUT', 'CORE.LOGIN', 'UI']);
+    expect(out.indexOf('# Commento prima di un fratello')).toBeLessThan(out.indexOf('id: CORE.LOGOUT'));
+    expect(out).toContain('title: Nucleo # commento in linea');
+  });
+
+  it('riordina i nodi radice', () => {
+    expect(ids(apply(BASE, { kind: 'reorder', order: ['UI', 'CORE'] }).source)).toEqual(['UI', 'CORE', 'CORE.LOGIN', 'CORE.LOGOUT']);
+  });
+
+  it('rifiuta un elenco che non corrisponde ai fratelli', () => {
+    for (const order of [['CORE.LOGIN'], ['CORE.LOGIN', 'CORE.LOGIN'], ['CORE.LOGIN', 'UI'], ['CORE.LOGIN', 'CORE.LOGOUT', 'UI']]) {
+      const result = edit(BASE, { kind: 'reorder', parentId: 'CORE', order });
+      expect(result).toMatchObject({ ok: false, error: { code: 'invalid-value', subject: 'order' } });
+      expect(result.source).toBe(BASE);
+    }
+    expect(edit(BASE, { kind: 'reorder', parentId: 'UI', order: [] })).toMatchObject({ ok: false });
+    expect(edit(BASE, { kind: 'reorder', parentId: 'NESSUNO', order: [] })).toMatchObject({ ok: false, error: { code: 'not-found' } });
+  });
+});
+
 describe('edit: delete', () => {
   it('toglie il sottoalbero e ripulisce i depends_on', () => {
     const result = apply(BASE, { kind: 'delete', id: 'CORE' });

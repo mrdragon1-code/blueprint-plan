@@ -33,7 +33,12 @@ export type EditOp =
   | { kind: 'rename'; id: string; newId: string }
   | { kind: 'move'; id: string; how: MoveDirection }
   /** Toglie il nodo con i suoi figli e ripulisce i `depends_on` che puntavano a loro. */
-  | { kind: 'delete'; id: string };
+  | { kind: 'delete'; id: string }
+  /**
+   * Mette i figli di `parentId` (i nodi radice se manca) nell'ordine di `order`, che deve contenere
+   * tutti e soli i loro ID. I commenti restano attaccati ai loro nodi.
+   */
+  | { kind: 'reorder'; parentId?: string; order: string[] };
 
 export type EditErrorCode =
   | 'unparseable'
@@ -377,6 +382,30 @@ export function edit(source: string, op: EditOp): EditResult {
         }
       }
       return fail(source, 'invalid-value', 'how');
+    }
+
+    case 'reorder': {
+      let seq: unknown;
+      if (op.parentId !== undefined) {
+        const parent = locate(op.parentId);
+        if (isError(parent)) return fail(source, parent.code, parent.subject);
+        seq = parent.map.get('children', true);
+      } else {
+        seq = doc.get('nodes', true);
+      }
+      if (!isSeq(seq)) return fail(source, 'invalid-value', 'order');
+      const list = seq;
+      const current = list.items.map((item) => (isMap(item) ? idOf(item) : undefined));
+      const valid =
+        current.every((id) => id !== undefined) &&
+        new Set(current).size === current.length &&
+        op.order.length === current.length &&
+        new Set(op.order).size === op.order.length &&
+        op.order.every((id) => current.includes(id));
+      // L'elenco non corrisponde ai fratelli di adesso (file cambiato, ID ripetuti): niente a metà.
+      if (!valid) return fail(source, 'invalid-value', 'order');
+      list.items = op.order.map((id) => list.items[current.indexOf(id)]!);
+      return done(op.order[0] ?? op.parentId ?? '');
     }
 
     case 'delete': {

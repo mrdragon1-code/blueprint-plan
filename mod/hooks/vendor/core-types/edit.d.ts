@@ -43,6 +43,15 @@ export type EditOp =
  | {
     kind: 'delete';
     id: string;
+}
+/**
+ * Mette i figli di `parentId` (i nodi radice se manca) nell'ordine di `order`, che deve contenere
+ * tutti e soli i loro ID. I commenti restano attaccati ai loro nodi.
+ */
+ | {
+    kind: 'reorder';
+    parentId?: string;
+    order: string[];
 };
 export type EditErrorCode = 'unparseable' | 'not-found' | 'ambiguous-id' | 'invalid-id' | 'duplicate-id' | 'unknown-dependency' | 'invalid-value' | 'at-edge';
 export interface EditError {

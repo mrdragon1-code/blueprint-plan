@@ -1,12 +1,14 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
-import { compile, edit, suggestId, type Blueprint, type Diagnostic, type EditOp, type MoveDirection } from '@blueprint-plan/core'
+import { compile, edit, suggestId, type AdviceOption, type Blueprint, type Diagnostic, type EditOp, type MoveDirection } from '@blueprint-plan/core'
 
 import type { OpenedFile } from '../shared/api'
 import { EMPTY_DOC, docReducer, isDirty, type DocAction, type DocState } from './model/document'
 import { deleteImpact, findNode, issueCounts, mustCount, newNodeType, selectionAfterDelete, visibleRows } from './model/tree'
 import { OPEN_FAILED, SAVE_FAILED, editErrorText } from './text'
 import { AddNode, ConfirmDelete, type AddRequest } from './views/Dialogs'
+import { useAdvice } from './useAdvice'
+import { AssistantView } from './views/AssistantView'
 import { CoverageView, type PlanSource } from './views/CoverageView'
 import { Help } from './views/Help'
 import { MapView } from './views/MapView'
@@ -18,7 +20,7 @@ import { YamlEditor, type JumpTarget } from './views/YamlEditor'
 
 const api = window.blueprint
 
-type Tab = 'preview' | 'map' | 'coverage' | 'yaml'
+type Tab = 'preview' | 'assistant' | 'map' | 'coverage' | 'yaml'
 type Message = { tone: 'error' | 'info'; text: string }
 
 /**
@@ -79,6 +81,10 @@ export function App() {
   const diagnostics = compiled?.diagnostics ?? []
   const dirty = isDirty(doc)
 
+  // Le proposte dell'assistente seguono il testo come la compilazione; il conteggio va sulla scheda.
+  // Calcolate in un worker: su blueprint grandi durano più di un secondo.
+  const advice = useAdvice(doc.file?.path, text)
+  const fixCount = advice?.result.advice.filter(a => a.options.length > 0).length ?? 0
   const issues = useMemo(() => issueCounts(diagnostics), [diagnostics])
   const rows = useMemo(() => (blueprint ? visibleRows(blueprint.nodes, collapsed, issues) : []), [blueprint, collapsed, issues])
   const selected = blueprint && selectedId !== undefined ? findNode(blueprint.nodes, selectedId) : undefined
@@ -225,6 +231,22 @@ export function App() {
     act({ type: 'edit', text: result.source })
     return { ok: true, id: result.id }
   }, [act])
+
+  /**
+   * Applica una correzione dell'assistente come un solo passo annullabile: proprio il risultato
+   * mostrato nell'anteprima, e solo se il testo è ancora quello su cui è stata calcolata.
+   */
+  const applyAdvice = useCallback(
+    (option: AdviceOption, basis: string): string | undefined => {
+      if (docRef.current.text !== basis) {
+        return "Il blueprint è cambiato dopo il calcolo della proposta: l'assistente la sta aggiornando, riprova tra un attimo."
+      }
+      act({ type: 'edit', text: option.source })
+      setMessage({ tone: 'info', text: `Applicata: ${option.label}. Ctrl+Z la annulla.` })
+      return undefined
+    },
+    [act],
+  )
 
   const applyOrReport = (op: EditOp): ApplyResult => {
     const result = apply(op)
@@ -441,13 +463,31 @@ export function App() {
 
         <section className="side">
           <div className="tabs" role="tablist" aria-label="Viste">
-            <TabButton id="preview" label="Anteprima Markdown" tab={tab} onSelect={setTab} />
+            <TabButton id="preview" label="Anteprima" tab={tab} onSelect={setTab} />
+            <TabButton id="assistant" label={fixCount > 0 ? `Assistente (${fixCount})` : 'Assistente'} tab={tab} onSelect={setTab} />
             <TabButton id="map" label="Mappa" tab={tab} onSelect={setTab} />
-            <TabButton id="coverage" label="Copertura del piano" tab={tab} onSelect={setTab} />
+            <TabButton id="coverage" label="Copertura" tab={tab} onSelect={setTab} />
             <TabButton id="yaml" label="YAML" tab={tab} onSelect={setTab} />
           </div>
           <div className={`tab-panel panel-${tab}`} role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
             {tab === 'preview' && <Preview markdown={compiled?.markdown} hasErrors={errors > 0} />}
+            {tab === 'assistant' &&
+              (!compiled?.blueprint ? (
+                <p className="empty">Lo YAML non si legge: correggilo per avere i suggerimenti.</p>
+              ) : !advice ? (
+                <p className="empty" role="status">
+                  Controllo di priorità e struttura in corso…
+                </p>
+              ) : (
+                <AssistantView
+                  result={advice.result}
+                  text={advice.text}
+                  updating={advice.updating}
+                  editable={editable}
+                  onApply={applyAdvice}
+                  onSelect={setSelectedId}
+                />
+              ))}
             {tab === 'map' &&
               (blueprint ? (
                 <MapView
