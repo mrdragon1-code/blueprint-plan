@@ -17,10 +17,10 @@ Accanto alla mod c'è un'[app desktop](#app-desktop) per modificare il blueprint
 
 ## Installazione
 
-Dal repository GitHub che contiene questo progetto, al prompt di Claude Code (sostituisci `<owner>/<repo>` con il nome del repository):
+Al prompt di Claude Code:
 
 ```
-/plugin install blueprint-plan --marketplace <owner>/<repo>
+/plugin install blueprint-plan --marketplace mrdragon1-code/blueprint-plan
 ```
 
 Claude Code chiede di aggiungere il marketplace (rispondi `y`) e in quale ambito installare la mod.
@@ -129,7 +129,7 @@ Si cambiano dal menu di configurazione di Claude Code, oppure in `pluginConfigs`
 
 Un editor visuale di `blueprint.yaml`, da usare insieme alla mod o da solo. Modifica lo stesso file: le modifiche salvate arrivano alla mod entro 2 secondi. L'app non scrive `requirements.md`, che resta compito della mod.
 
-**Installarla su Windows.** Scarica `Blueprint-Plan-Setup-<versione>.exe` dalla pagina Releases del repository e avvialo.
+**Installarla su Windows.** Scarica `Blueprint-Plan-Setup-<versione>.exe` dalle [Releases](https://github.com/mrdragon1-code/blueprint-plan/releases) e avvialo.
 - L'installazione è per il tuo utente e non chiede i permessi di amministratore. Puoi scegliere la cartella; l'app compare nel menu Start e sul desktop.
 - L'installer non è firmato. Windows SmartScreen mostra «Windows ha protetto il PC»: scegli «Ulteriori informazioni», poi «Esegui comunque».
 - Si disinstalla da Impostazioni › App. Le impostazioni dell'app restano in `%APPDATA%\Blueprint Plan`.
