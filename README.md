@@ -2,7 +2,9 @@
 
 Una mod di [Claude Code](https://claude.com/claude-code) per pianificare prima di scrivere codice. Scrivi idee e requisiti in un file `blueprint.yaml` gerarchico, con priorità MoSCoW. La mod lo compila in un documento Markdown e lo dà a Claude ogni volta che entri in Plan Mode. Quando Claude presenta il piano, la mod controlla che citi tutti i requisiti Must.
 
-> *English summary:* a Claude Code mod that turns a hierarchical, prioritized `blueprint.yaml` into a requirements document, injects it into Plan Mode, and checks that the plan covers every Must requirement before you approve it. The UI and generated documents are available in Italian and English (`lang` option).
+Accanto alla mod c'è un'[app desktop](#app-desktop) per modificare il blueprint in modo visuale. Ha un albero dei nodi, una mappa, la copertura del piano e un assistente che corregge priorità e struttura. Quello che le regole non sanno fare lo chiede a Claude.
+
+> *English summary:* a Claude Code mod that turns a hierarchical, prioritized `blueprint.yaml` into a requirements document, injects it into Plan Mode, and checks that the plan covers every Must requirement before you approve it. The UI and generated documents are available in Italian and English (`lang` option). A desktop app (Electron, Italian UI) edits the blueprint visually: tree and form, Markdown preview, dependency map, plan coverage, and an assistant that fixes priorities and structure with local rules and asks Claude Code (`claude -p`, your own login) for what the rules cannot write.
 
 ![Icona](mod/.claude-plugin/icon.png)
 
@@ -123,6 +125,62 @@ Si cambiano dal menu di configurazione di Claude Code, oppure in `pluginConfigs`
 
 **Quali Must contano per la copertura.** Contano i Must ancora da fare, esclusi domande, decisioni e nodi `done`. Un epic con figli Must conta attraverso i suoi figli: citare solo l'epic non basta. Un Must senza figli Must è coperto se il piano cita lui o uno dei suoi discendenti. Gli ID valgono come token interi: `CORE` non copre `CORE.LOGIN`, e un ID dentro un percorso o un URL non conta.
 
+## App desktop
+
+Un editor visuale di `blueprint.yaml`, da usare insieme alla mod o da solo. Modifica lo stesso file: le modifiche salvate arrivano alla mod entro 2 secondi. L'app non scrive `requirements.md`, che resta compito della mod.
+
+```
+npm install
+npm run desktop        compila e avvia l'app
+npm run dev:desktop    avvio per lo sviluppo, con ricarica automatica
+```
+
+Al primo avvio Electron scarica il suo eseguibile. Poi l'app riapre da sola l'ultimo blueprint. Puoi anche passarle un file: `npx electron packages/desktop percorso/blueprint.yaml`, dopo `npm run build -w @blueprint-plan/desktop`.
+
+**Cosa trovi.**
+- **Albero e form.** Selezioni un nodo, lo modifichi nel form, aggiungi, sposti ed elimini dalla barra sopra l'albero. Le modifiche passano dal core, come quelle del pannello della mod:
+  - commenti e formattazione restano;
+  - gli ID nuovi hanno il prefisso del genitore;
+  - una rinomina aggiorna le dipendenze che citano il nodo.
+- **Problemi.** Errori e avvisi del validatore. Un clic porta al nodo o alla riga dello YAML.
+- **Anteprima.** Il Markdown che riceverà la Plan Mode, calcolato mentre scrivi.
+- **Assistente.** Regole locali trovano le incoerenze e propongono correzioni:
+  - cicli di dipendenze;
+  - un figlio più importante del genitore;
+  - una dipendenza meno importante del nodo che dipende da lei;
+  - un nodo fatto che dipende da nodi non fatti;
+  - fratelli fuori ordine;
+  - rank ripetuti.
+
+  Ogni correzione è provata prima di mostrartela. Vedi le righe che cambiano e il numero di errori e avvisi dopo la correzione. Si applica con un clic e Ctrl+Z la annulla.
+- **Claude.** Per ciò che le regole non sanno scrivere (criteri di accettazione, epic da scomporre, requisiti ambigui) c'è «Chiedi a Claude». Le proposte di Claude passano dagli stessi controlli dell'assistente e non si applicano mai da sole.
+- **Mappa.** La gerarchia da sinistra a destra e le dipendenze tratteggiate, con un colore per priorità. Un clic seleziona il nodo anche nell'albero.
+- **Copertura.** Scegli un piano recente della Plan Mode (`~/.claude/plans`), un altro file o un testo incollato. Vedi quali Must cita, con la stessa regola del controllo della mod. Da qui puoi chiedere a Claude come migliorare il piano: i suggerimenti si copiano con un clic.
+- **YAML.** L'editor del file, per ciò che l'albero non mostra o per correggere un errore di sintassi.
+
+F1 apre l'aiuto, con la legenda e tutte le scorciatoie. Le principali:
+
+| Tasto | Azione |
+| --- | --- |
+| Ctrl+O / Ctrl+S | Apri / salva |
+| Ctrl+Z / Ctrl+Y | Annulla / ripeti, fuori dai campi del form |
+| ↑ ↓ ← → | Muoversi nell'albero, aprire e chiudere i figli |
+| Alt+frecce | Spostare il nodo su, giù, dentro, fuori |
+| Invio / Canc | Modificare il titolo / eliminare il nodo, con conferma |
+
+**Il file su disco.**
+- Salvare scrive in un file temporaneo e poi lo rinomina, così chi legge non vede mai un file scritto a metà.
+- Se il file è cambiato su disco nel frattempo (un editor, Claude Code), l'app non lo sovrascrive. Te lo dice e ti fa scegliere quale versione tenere.
+- Senza modifiche in corso, la versione nuova si carica da sola.
+
+**Claude.**
+- Serve [Claude Code](https://claude.com/claude-code) installato e con l'accesso fatto: l'app usa `claude -p` con il tuo login, senza chiavi API da configurare.
+- Prima di mandare il blueprint o un piano, l'app chiede il consenso, una volta per tipo.
+- Claude riceve solo quel testo e risponde con proposte in JSON. Non ha strumenti (`--tools ""`), gira in `--safe-mode` da una cartella temporanea e non legge `CLAUDE.md`, plugin, hook o server MCP.
+- Le richieste contano nei limiti del tuo account. Puoi annullarle, e dopo 3 minuti si interrompono da sole.
+
+**Sicurezza.** La finestra gira in sandbox, con `contextIsolation` attivo e una politica di sicurezza dei contenuti (CSP). Il renderer non tocca il disco: il processo principale scrive solo nel blueprint aperto e legge solo i piani elencati o scelti da te.
+
 ## Sviluppo
 
 ```
@@ -132,19 +190,20 @@ npm run check
 
 `npm run check` esegue nell'ordine:
 - `build`: impacchetta il core con esbuild in `mod/hooks/vendor/`;
-- i controlli dei tipi del core;
-- i test del core con vitest e quelli della mod con `claude plugin test`;
+- i controlli dei tipi del core e dell'app desktop;
+- i test del core e dell'app desktop con vitest, e quelli della mod con `claude plugin test`;
 - `claude plugin validate`, che controlla anche i tipi della mod.
 
-Dopo ogni modifica a `packages/core` va rilanciato `npm run build`, perché la mod gira senza Node e senza `node_modules` e usa solo il core impacchettato. La CI su GitHub ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) esegue gli stessi controlli e fallisce se `mod/hooks/vendor/` non è aggiornato rispetto al core.
+Dopo ogni modifica a `packages/core` va rilanciato `npm run build`, perché la mod gira senza Node e senza `node_modules` e usa solo il core impacchettato. La CI su GitHub ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) esegue gli stessi controlli e la build dell'app desktop. Fallisce se `mod/hooks/vendor/` non è aggiornato rispetto al core.
 
 ```
-packages/core/   core puro: parse, validazione, render, modifiche, copertura (TypeScript, vitest)
-mod/             la mod: hook, comandi, pannello, test (claude plugin test)
-schema/          JSON Schema di blueprint.yaml
-examples/        due blueprint di esempio
-scripts/         build del core dentro la mod
-docs/            note di progetto
+packages/core/     core puro: parse, validazione, render, modifiche, copertura, assistente (TypeScript, vitest)
+packages/desktop/  app desktop: Electron, React, mappa con React Flow, chiamate a Claude Code
+mod/               la mod: hook, comandi, pannello, test (claude plugin test)
+schema/            JSON Schema di blueprint.yaml
+examples/          due blueprint di esempio
+scripts/           build del core dentro la mod
+docs/              note di progetto
 ```
 
 Il formato è versionato (`version: 1`). Una versione futura del formato avrà un numero nuovo. La mod rifiuta con un messaggio chiaro le versioni che non conosce, invece di interpretarle male.

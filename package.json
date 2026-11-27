@@ -11,6 +11,7 @@
     "build": "node scripts/build-mod.mjs",
     "test": "npm test -w @blueprint-plan/core && npm test -w @blueprint-plan/desktop && claude plugin test mod",
     "typecheck": "npm run typecheck -w @blueprint-plan/core && npm run typecheck -w @blueprint-plan/desktop",
+    "desktop": "npm run start -w @blueprint-plan/desktop",
     "dev:desktop": "npm run dev -w @blueprint-plan/desktop",
     "validate": "claude plugin validate mod",
     "check": "npm run build && npm run typecheck && npm test && npm run validate"

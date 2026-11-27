@@ -33,10 +33,12 @@ jobs:
           npm run typecheck -w @blueprint-plan/core
           npm test -w @blueprint-plan/core
 
-      - name: Tipi e test dell'app desktop
+      - name: Tipi, test e build dell'app desktop
+        # Senza avviarla: il binario di Electron si scarica solo al primo avvio, qui non serve.
         run: |
           npm run typecheck -w @blueprint-plan/desktop
           npm test -w @blueprint-plan/desktop
+          npm run build -w @blueprint-plan/desktop
 
       - name: Installa Claude Code
         # Versione fissa: i comandi plugin validate e plugin test non cambiano sotto i piedi della CI.
