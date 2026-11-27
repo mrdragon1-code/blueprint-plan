@@ -250,7 +250,7 @@ const STRINGS = {
     noIssues: 'Nessun errore né avviso.',
     failed: (reason: string) => `Blueprint Plan non è riuscito a leggere o scrivere i file: ${reason}`,
     busy: "Un'altra build o modifica del blueprint è in corso: riprova tra un attimo.",
-    internalError: 'errore interno della mod',
+    unexpected: "Il comando /blueprint si è interrotto per un errore inatteso: riprova.",
     badOption: (key: string, value: string, fallback: string) =>
       `Opzione ${key} non valida (${value}): uso ${fallback}.`,
     badOutput: (value: string, fallback: string) =>
@@ -283,7 +283,7 @@ const STRINGS = {
     noIssues: 'No errors or warnings.',
     failed: (reason: string) => `Blueprint Plan could not read or write its files: ${reason}`,
     busy: 'Another blueprint build or change is in progress: try again in a moment.',
-    internalError: 'internal error of the mod',
+    unexpected: 'The /blueprint command stopped because of an unexpected error: try again.',
     badOption: (key: string, value: string, fallback: string) => `Invalid ${key} option (${value}): using ${fallback}.`,
     badOutput: (value: string, fallback: string) =>
       `Invalid output option (${value}): it must be a path inside the project, other than the source. Using ${fallback}.`,

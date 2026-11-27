@@ -56,8 +56,12 @@ async function runCommand($: EngineInterface, settings: Settings, ctx: CommandCo
     }
     case 'init': {
       const path = resolvePath(await $.session.root(), settings.source)
+      // `$.fs` non ha una scrittura esclusiva: il modello si prepara prima, così tra il controllo e la
+      // scrittura non resta altro da attendere. Un file creato da altri proprio in quell'istante verrebbe
+      // sovrascritto: è un comando lanciato a mano, su un file che di solito non esiste ancora.
+      const template = initTemplate(settings.lang)
       if (await $.fs.exists(path)) return { text: s.initExists(path) }
-      await $.fs.write(path, initTemplate(settings.lang))
+      await $.fs.write(path, template)
       await refreshExclusive($, settings, sync)
       return { text: s.initCreated(path) }
     }
@@ -234,5 +238,5 @@ export const register: Register = (on, options) => {
     } catch (err) {
       return { text: strings(settings.lang).failed(err instanceof Error ? err.message : String(err)) }
     }
-  }).catch(() => ({ text: strings(settings.lang).failed(strings(settings.lang).internalError) }))
+  }).catch(() => ({ text: strings(settings.lang).unexpected }))
 }
