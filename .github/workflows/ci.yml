@@ -52,3 +52,26 @@ jobs:
         run: |
           claude plugin validate mod
           claude plugin test mod
+
+  installer:
+    # L'installer Windows si costruisce solo su Windows: intercetta errori di configurazione e dell'icona.
+    # Solo sui push: è lento (circa 120 MB) e per le pull request bastano i controlli del job check.
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installa le dipendenze
+        run: npm ci
+
+      - name: Costruisce l'installer (senza pubblicarlo)
+        run: npm run dist:desktop
+
+      - name: L'installer esiste
+        shell: bash
+        run: ls packages/desktop/dist/Blueprint-Plan-Setup-*.exe

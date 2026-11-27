@@ -129,10 +129,19 @@ Si cambiano dal menu di configurazione di Claude Code, oppure in `pluginConfigs`
 
 Un editor visuale di `blueprint.yaml`, da usare insieme alla mod o da solo. Modifica lo stesso file: le modifiche salvate arrivano alla mod entro 2 secondi. L'app non scrive `requirements.md`, che resta compito della mod.
 
+**Installarla su Windows.** Scarica `Blueprint-Plan-Setup-<versione>.exe` dalla pagina Releases del repository e avvialo.
+- L'installazione è per il tuo utente e non chiede i permessi di amministratore. Puoi scegliere la cartella; l'app compare nel menu Start e sul desktop.
+- L'installer non è firmato. Windows SmartScreen mostra «Windows ha protetto il PC»: scegli «Ulteriori informazioni», poi «Esegui comunque».
+- Si disinstalla da Impostazioni › App. Le impostazioni dell'app restano in `%APPDATA%\Blueprint Plan`.
+- Non c'è l'aggiornamento automatico: per una versione nuova, scarica e installa il nuovo installer.
+
+**Dal codice.**
+
 ```
 npm install
 npm run desktop        compila e avvia l'app
 npm run dev:desktop    avvio per lo sviluppo, con ricarica automatica
+npm run dist:desktop   crea l'installer in packages/desktop/dist/
 ```
 
 Al primo avvio Electron scarica il suo eseguibile. Poi l'app riapre da sola l'ultimo blueprint. Puoi anche passarle un file: `npx electron packages/desktop percorso/blueprint.yaml`, dopo `npm run build -w @blueprint-plan/desktop`.
@@ -194,7 +203,13 @@ npm run check
 - i test del core e dell'app desktop con vitest, e quelli della mod con `claude plugin test`;
 - `claude plugin validate`, che controlla anche i tipi della mod.
 
-Dopo ogni modifica a `packages/core` va rilanciato `npm run build`, perché la mod gira senza Node e senza `node_modules` e usa solo il core impacchettato. La CI su GitHub ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) esegue gli stessi controlli e la build dell'app desktop. Fallisce se `mod/hooks/vendor/` non è aggiornato rispetto al core.
+Dopo ogni modifica a `packages/core` va rilanciato `npm run build`, perché la mod gira senza Node e senza `node_modules` e usa solo il core impacchettato. La CI su GitHub ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) esegue gli stessi controlli e la build dell'app desktop, su Node 22 e 24. Fallisce se `mod/hooks/vendor/` non è aggiornato rispetto al core. Un secondo job costruisce l'installer su Windows, senza pubblicarlo.
+
+Per pubblicare una versione:
+1. aggiorna `version` in `packages/desktop/package.json`;
+2. crea un tag uguale, per esempio `v0.2.0`, e fai il push del tag.
+
+Il tag deve stare su un commit del ramo principale. Il workflow [`release.yml`](.github/workflows/release.yml) esegue i test, costruisce l'installer e lo allega alla release insieme alla sua impronta SHA-256.
 
 ```
 packages/core/     core puro: parse, validazione, render, modifiche, copertura, assistente (TypeScript, vitest)

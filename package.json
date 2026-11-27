@@ -13,6 +13,7 @@
     "typecheck": "npm run typecheck -w @blueprint-plan/core && npm run typecheck -w @blueprint-plan/desktop",
     "desktop": "npm run start -w @blueprint-plan/desktop",
     "dev:desktop": "npm run dev -w @blueprint-plan/desktop",
+    "dist:desktop": "npm run dist -w @blueprint-plan/desktop",
     "validate": "claude plugin validate mod",
     "check": "npm run build && npm run typecheck && npm test && npm run validate"
   },

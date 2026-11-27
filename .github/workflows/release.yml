@@ -1,0 +1,75 @@
+name: Release
+
+# Un tag vX.Y.Z su un commit del ramo principale costruisce l'installer Windows dell'app desktop
+# e lo pubblica in una release di GitHub, con la sua impronta SHA-256.
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: windows-latest
+    # La build non può scrivere nel repository: gli script delle dipendenze non vedono un token con permessi.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Il tag corrisponde alla versione ed è sul ramo principale
+        shell: bash
+        run: |
+          version=$(node -p "require('./packages/desktop/package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "Il tag $GITHUB_REF_NAME non corrisponde alla versione $version"; exit 1; }
+          main="origin/${{ github.event.repository.default_branch }}"
+          git merge-base --is-ancestor "$GITHUB_SHA" "$main" || { echo "Il tag non è su $main"; exit 1; }
+
+      - name: Installa le dipendenze
+        run: npm ci
+
+      - name: Test del core e dell'app desktop
+        run: |
+          npm test -w @blueprint-plan/core
+          npm test -w @blueprint-plan/desktop
+
+      - name: Costruisce l'installer e la sua impronta
+        shell: bash
+        run: |
+          npm run dist:desktop
+          cd packages/desktop/dist
+          for f in Blueprint-Plan-Setup-*.exe; do sha256sum "$f" > "$f.sha256"; done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            packages/desktop/dist/Blueprint-Plan-Setup-*.exe
+            packages/desktop/dist/Blueprint-Plan-Setup-*.exe.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    # Solo qui si scrive: crea la release con i file costruiti dal job precedente.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Blueprint-Plan-Setup-*.exe Blueprint-Plan-Setup-*.exe.sha256 \
+            --title "Blueprint Plan $GITHUB_REF_NAME" \
+            --notes "Installer Windows dell'app desktop di Blueprint Plan, con la sua impronta SHA-256. Non è firmato: al primo avvio Windows SmartScreen chiede conferma (Ulteriori informazioni, poi Esegui comunque). La mod per Claude Code si installa con /plugin install, vedi il README."

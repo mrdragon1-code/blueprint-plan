@@ -1,6 +1,8 @@
 node_modules/
 dist/
 out/
+# Icona dell'installer, rigenerata a ogni build da mod/.claude-plugin/icon.png
+packages/desktop/build/
 .claude-plugin/types/
 .vendor-build/
 

@@ -1,0 +1,28 @@
+# Installer Windows dell'app desktop: NSIS, per utente, senza amministratore.
+# I bundle di electron-vite in out/ non hanno dipendenze a runtime: basta impacchettare quelli.
+appId: com.blueprintplan.desktop
+productName: Blueprint Plan
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+asar: true
+# Niente moduli nativi da ricompilare.
+npmRebuild: false
+artifactName: Blueprint-Plan-Setup-${version}.${ext}
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createStartMenuShortcut: true
+  createDesktopShortcut: true
+  shortcutName: Blueprint Plan
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
